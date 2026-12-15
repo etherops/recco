@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>recco</title>
+<link rel="icon" id="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f4f5f7; --surface: #ffffff; --raised: #ffffff;
+    --text: #101114; --muted: #676b76; --line: rgba(16, 17, 20, .09);
+    --accent: #4f46e5; --accent-ink: #ffffff; --accent-soft: rgba(79, 70, 229, .1);
+    --shadow: 0 1px 2px rgba(16, 17, 20, .05), 0 6px 20px rgba(16, 17, 20, .06);
+    --shadow-up: 0 2px 4px rgba(16, 17, 20, .06), 0 16px 40px rgba(16, 17, 20, .14);
+    --s1: #4f46e5; --s2: #f47230;  /* chart series: checked as a pair on both surfaces */
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d0e12; --surface: #17191f; --raised: #1c1e25;
+    --text: #f1f2f5; --muted: #9a9eab; --line: rgba(255, 255, 255, .09);
+    --accent: #8f8bff; --accent-ink: #0d0e12; --accent-soft: rgba(143, 139, 255, .16);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .3);
+    --shadow-up: 0 2px 4px rgba(0, 0, 0, .5), 0 18px 44px rgba(0, 0, 0, .5);
+    --s1: #8f8bff; --s2: #e76624;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* top bar */
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: flex-start; gap: 8px 6px; min-height: 52px; padding: 8px 20px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 7px; margin-right: 14px; font-weight: 800; font-size: 18px; letter-spacing: -.045em; }
+  .brand svg { width: 28px; height: 28px; display: block; }
+  .brand em { font-style: normal; background: linear-gradient(100deg, #6d5dfc, #e056b6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tab { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; white-space: nowrap; font-size: 13.5px; font-weight: 580; color: var(--muted); }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--accent-soft); color: var(--accent); }
+  /* The filters wrap inside their own space, so Stats and Watch History stay on the first line, top right. */
+  .bar > .brand, .bar .right { flex: none; display: flex; align-items: center; min-height: 36px; white-space: nowrap; }
+  .bar > .tab { margin-top: 2px; }
+  .bar .filters { flex: 1 1 0; min-width: 0; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; }
+  .bar .right { gap: 6px; margin-left: auto; }
+  .bar select.pill { max-width: 138px; text-overflow: ellipsis; }
+  .seg { display: inline-flex; margin: 0 6px 0 10px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+  .seg button { padding: 4px 12px; border: 0; border-radius: 999px; background: none; font-size: 13px; font-weight: 580; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+  .drop { position: relative; }
+  .menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; min-width: 190px; padding: 6px; border: 1px solid var(--line);
+    border-radius: 14px; background: var(--raised); box-shadow: var(--shadow-up); display: grid; gap: 1px; }
+  .menu button { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 0; border-radius: 9px; background: none;
+    font-size: 13.5px; font-weight: 550; text-align: left; white-space: nowrap; }
+  .menu button:hover { background: var(--line); }
+  .menu button i { width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 5px; display: grid; place-items: center;
+    font-style: normal; font-size: 11px; line-height: 1; color: transparent; }
+  .menu button[aria-checked="true"] i { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+  .menu .yrs { display: flex; align-items: center; gap: 7px; padding: 5px 8px 4px; font-size: 13px; color: var(--muted); }
+  .menu .yrs input { width: 72px; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+    color: var(--text); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .menu .yrs input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .tag { position: absolute; left: 7px; top: 7px; padding: 2px 7px; border-radius: 6px; background: rgba(10, 11, 14, .74); color: #fff;
+    font-size: 11px; font-weight: 650; pointer-events: none; }
+  .tag.pay { background: var(--accent); color: var(--accent-ink); }
+  .tag.chan { max-width: calc(100% - 14px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .theme { padding: 6px 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; }
+  .theme:hover { color: var(--text); background: var(--line); }
+
+  /* shelves: one sideways-scrolling row each */
+  main { padding: 6px 0 60px; }
+  .shelf { margin-top: 20px; }
+  .shelf header { display: flex; align-items: center; gap: 8px; padding: 0 20px; margin-bottom: 8px; }
+  .shelf h2 { margin: 0; font-size: 17px; font-weight: 720; letter-spacing: -.02em; }
+  .shelf h2 small { margin-left: 8px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+  .shelf header .spacer { flex: 1; }
+  .arrow { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text);
+    font-size: 15px; line-height: 1; display: grid; place-items: center; }
+  .arrow:hover { border-color: var(--accent); color: var(--accent); }
+  .shelf.fits .arrow { display: none; }
+  .tiles { display: flex; gap: 12px; overflow-x: auto; padding: 6px 20px 12px; scroll-padding: 0 20px; scroll-snap-type: x proximity;
+    scrollbar-width: none; }
+  .tiles::-webkit-scrollbar { display: none; }
+  .tiles .tile { flex: 0 0 148px; scroll-snap-align: start; }
+  .tile { position: relative; min-width: 0; }
+  .tile .open { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+  .check { position: absolute; top: 7px; right: 7px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%;
+    background: rgba(10, 11, 14, .74); color: #fff; font-size: 15px; line-height: 1; opacity: 0; transition: opacity .12s ease, background .12s ease; }
+  .tile:hover .check, .check:focus-visible, .check.on { opacity: 1; }
+  .check:hover, .check.on { background: var(--accent); color: var(--accent-ink); }
+  @media (hover: none) { .check { opacity: 1; } }
+  .poster { display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--line); }
+  .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .poster { box-shadow: var(--shadow); transition: transform .15s ease, box-shadow .15s ease; }
+  .tile:hover .poster { transform: translateY(-3px) scale(1.02); box-shadow: var(--shadow-up); }
+  .tile b { display: block; margin-top: 7px; font-size: 13px; font-weight: 620; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .open span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .poster.blank { display: grid; place-items: center; padding: 10px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .tile.watched { opacity: .42; }
+  .tile.watched .poster img { filter: grayscale(1); }
+  .tile.watched:hover { opacity: .8; }
+
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 12px; font-size: 13px; color: var(--muted); }
+  .badge.pay { border-color: var(--accent); color: var(--accent); }
+  .badge { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; font-weight: 620; color: var(--text); }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .btn { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line);
+    background: transparent; font-size: 13px; font-weight: 580; color: var(--text); white-space: nowrap; }
+  .btn:hover { background: var(--line); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.quiet { border-color: transparent; color: var(--muted); padding: 0 9px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 20px 0; }
+
+  .pill { height: 32px; padding: 0 28px 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+    font-size: 13px; font-weight: 550; appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 13px, calc(100% - 11px) 13px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .pill.on { border-color: var(--accent); color: var(--accent); background-color: var(--accent-soft); }
+  .count { margin: 16px 20px; font-size: 13px; color: var(--muted); }
+  .count a { color: var(--accent); }
+
+  /* import: one card per service; each has a page of its own with the export steps */
+  .card, .kpi { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+  .page.imp { max-width: 1360px; }
+  .implist { margin-top: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+  .improw { display: grid; grid-template-columns: 200px 1.6fr 1.5fr 1fr 1.4fr 150px; gap: 4px 18px; align-items: center;
+    padding: 13px 18px; border-top: 1px solid var(--line); }
+  .improw.head { padding: 9px 18px; border-top: 0; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .improw.over, .dropzone.over, .dropzone:hover { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .improw > * { min-width: 0; }
+  .improw b, .improw small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .improw b { font-size: 15px; font-weight: 680; letter-spacing: -.01em; }
+  .improw small { margin-top: 1px; font-size: 12.5px; color: var(--muted); }
+  .improw b.none { font-weight: 480; color: var(--muted); }
+  .improw .svc b { font-size: 16px; font-weight: 720; }
+  .improw .svc b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%;
+    border: 1.5px solid var(--muted); vertical-align: 1px; }
+  .improw.has .svc b::before { border-color: var(--accent); background: var(--accent); }
+  .improw .svc small { padding-left: 20px; }
+  .improw .svc:hover b { color: var(--accent); }
+  .improw .acts { flex-wrap: nowrap; justify-content: flex-end; }
+  .improw .said { grid-column: 1 / -1; margin: 2px 0 0; }
+  .dropzone { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 14px; padding: 22px 16px;
+    border: 1.5px dashed var(--line); border-radius: 16px; text-align: center; cursor: pointer; }
+  .dropzone b { font-size: 15px; font-weight: 680; }
+  .dropzone span { font-size: 12.5px; color: var(--muted); }
+  @media (max-width: 900px) {
+    .improw.head { display: none; }
+    .improw { grid-template-columns: 1fr 1fr; gap: 10px 16px; align-items: start; }
+    .improw:nth-child(2) { border-top: 0; }
+    .improw .svc, .improw .acts { grid-column: 1 / -1; }
+    .improw .acts { justify-content: flex-start; }
+    .improw > div[data-l]::before { content: attr(data-l); display: block; margin-bottom: 2px; font-size: 10.5px; letter-spacing: .06em;
+      text-transform: uppercase; color: var(--muted); }
+  }
+  input[type=file] { display: none; }
+  .said { margin: 10px 0 0; font-size: 13px; line-height: 1.4; }
+  .said.bad { color: #d6455d; }
+  .job { margin: 16px 20px 0; padding: 11px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13.5px; }
+
+  .page { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  .page.narrow { max-width: 880px; }
+  .page .job { margin: 16px 0 0; }
+  .back { display: inline-block; margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .back:hover { color: var(--text); }
+  .page h1 { margin: 6px 0 2px; font-size: 26px; font-weight: 760; letter-spacing: -.03em; }
+  .lede { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  .lede a { color: var(--accent); }
+  .page h1 + .lede { margin-top: 2px; }
+  .page > .acts { margin-top: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .kpi { padding: 13px 16px; min-width: 0; }
+  .kpi small { display: block; font-size: 12.5px; color: var(--muted); }
+  .kpi b { display: block; font-size: 26px; font-weight: 740; letter-spacing: -.03em; line-height: 1.25; }
+  .kpi b.text { font-size: 17px; letter-spacing: -.01em; line-height: 1.9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kpi span { display: block; font-size: 12.5px; color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; margin-top: 14px; }
+  .card { padding: 16px 18px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .card .sub { margin: 2px 0 12px; font-size: 12.5px; color: var(--muted); }
+  .legend { display: flex; gap: 14px; margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--s1); }
+  .s2 { background: var(--s2) !important; }
+
+  /* columns: thin, square at the baseline, a 2px gap between stacked parts */
+  .cols { --h: 190px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; }
+  .cols.small { --h: 110px; }
+  .cols .ticks { position: relative; height: var(--h); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cols .ticks span { position: absolute; right: 0; transform: translateY(50%); line-height: 1; }
+  .cols .ticks span.size { position: static; visibility: hidden; transform: none; }
+  .cols .plot { position: relative; height: var(--h); display: flex; border-bottom: 1px solid var(--line); }
+  .cols .plot hr { position: absolute; left: 0; right: 0; height: 0; margin: 0; border: 0; border-top: 1px solid var(--line); }
+  .col { position: relative; flex: 1 1 0; min-width: 0; padding: 0 1px; border: 0; background: none; display: flex; flex-direction: column-reverse;
+    align-items: center; gap: 2px; cursor: default; }
+  .col i { display: block; flex: none; width: 100%; max-width: 24px; background: var(--s1); }
+  .col i.end { border-radius: 4px 4px 0 0; }
+  .col:hover i, .col:focus-visible i { filter: brightness(1.18); }
+  .col em { font-style: normal; font-size: 11px; font-weight: 650; line-height: 1.3; }
+  .cols .xs { grid-column: 2; display: flex; margin-top: 5px; font-size: 11px; color: var(--muted); }
+  .cols .xs span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; }
+
+  /* ranked bars: one hue, the value at the tip */
+  .rank { display: grid; gap: 4px; }
+  .rank .row { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 3px 6px; margin: 0 -6px;
+    border-radius: 8px; font-size: 13px; }
+  .rank .row:hover, .rank .row:focus-visible { background: var(--line); }
+  .rank .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .rank .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank .name img { flex: none; width: 22px; height: 33px; border-radius: 4px; object-fit: cover; background: var(--line); }
+  .rank .track i { display: block; height: 10px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--s1); }
+  .rank .val { min-width: 30px; text-align: right; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th, .tbl td { padding: 6px 10px 6px 0; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl th { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .tbl .num { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #tip { position: fixed; z-index: 20; max-width: 260px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised);
+    box-shadow: var(--shadow-up); font-size: 12.5px; line-height: 1.45; pointer-events: none; }
+  #tip[hidden] { display: none; }
+  #tip b { font-size: 14px; }
+  #tip div { color: var(--muted); }
+  #tip div b { margin-right: 5px; color: var(--text); font-size: 12.5px; }
+  #tip i { display: inline-block; width: 10px; height: 2px; margin-right: 6px; vertical-align: middle; background: var(--s1); }
+
+  /* a service's export guide */
+  .method { margin-top: 14px; padding: 18px 20px 6px; }
+  .method h2 { margin: 0; font-size: 18px; font-weight: 730; letter-spacing: -.02em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip { padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 560; color: var(--muted); }
+  .chip.ok { border-color: var(--accent); color: var(--accent); }
+  .method > p { margin: 10px 0 0; font-size: 14px; }
+  .steps { margin: 16px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li { position: relative; padding: 2px 0 16px 40px; counter-increment: step; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 27px; height: 27px; display: grid; place-items: center;
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700; }
+  .steps b { display: block; font-weight: 650; }
+  .steps p { margin: 3px 0 0; font-size: 14px; color: var(--muted); }
+  .steps .acts { margin-top: 9px; }
+  .code { max-height: 210px; margin: 9px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+  kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); color: var(--text);
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+  .gets { margin: 0 0 14px; padding: 10px 13px; border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; }
+  .trouble { margin: 10px 0 12px; }
+  .trouble dt { margin-top: 10px; font-size: 14px; font-weight: 650; }
+  .trouble dd { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+
+  /* "when did you watch it" */
+  #ask { width: min(340px, calc(100vw - 28px)); padding: 20px; }
+  #ask h3 { margin: 0 0 12px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  #ask input { width: 100%; height: 38px; padding: 0 12px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); color: var(--text); font: inherit; color-scheme: light dark; }
+
+  /* sheet */
+  dialog { width: min(760px, calc(100vw - 28px)); max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line);
+    border-radius: 22px; background: var(--raised); color: var(--text); box-shadow: var(--shadow-up); overflow: auto; }
+  dialog::backdrop { background: rgba(8, 9, 12, .55); backdrop-filter: blur(6px); }
+  .sheet { position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 26px; padding: 26px; overflow: hidden; }
+  .sheet .glow { position: absolute; inset: -60px -60px auto; height: 260px; object-fit: cover; width: calc(100% + 120px);
+    filter: blur(50px) saturate(1.6); opacity: .35; pointer-events: none; }
+  .sheet > * { position: relative; }
+  .sheet .poster { border-radius: 14px; box-shadow: var(--shadow-up); }
+  .sheet h2 { margin: 4px 0 0; font-size: 28px; line-height: 1.12; font-weight: 760; letter-spacing: -.03em; }
+  .sheet .why { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 15px; }
+  .sheet .why small { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 680; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .sheet p { margin: 0 0 14px; }
+  .sheet .dim { color: var(--muted); font-size: 14px; }
+  .x { position: absolute; top: 14px; right: 14px; z-index: 2; width: 32px; height: 32px; border: 0; border-radius: 50%;
+    background: var(--line); font-size: 17px; line-height: 1; }
+
+  /* watch history: a month or a week at a time, a tile per title */
+  .hyear { display: flex; align-items: baseline; gap: 12px; margin-top: 40px; padding-bottom: 6px; border-bottom: 2px solid var(--text); }
+  .hsnap:first-child > .hyear { margin-top: 20px; }
+  /* Scrolling back in time settles on the start of a month or week, the way a feed settles on a post.
+     Each stop (.hsnap) is a month with any year or three-month divider above it; the first one reaches
+     up over the controls, so the top of the page is its stop. A month taller than the window scrolls
+     freely inside. */
+  html.catch { scroll-snap-type: y mandatory; }
+  .hsnap { scroll-snap-align: start; scroll-margin-top: 64px; }
+  .hsnap:first-child { scroll-margin-top: 50vh; }
+  .hyear h2 { margin: 0; font-size: 38px; font-weight: 820; letter-spacing: -.045em; line-height: 1; }
+  .hyear small, .hgroup small { font-size: 12.5px; color: var(--muted); }
+  .hquarter { margin-top: 26px; padding-bottom: 5px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 720; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .hyear + .hquarter { margin-top: 14px; }
+  /* each month or week: its figures in a column on the left that stays in view, its titles on the right */
+  .hgroup { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 0 20px; align-items: start; margin-top: 18px; }
+  .hgroup header { position: sticky; top: 68px; }
+  .hgroup h4 { margin: 0 0 8px; font-size: 17px; font-weight: 720; letter-spacing: -.02em; }
+  .hstats { display: grid; gap: 8px; margin-bottom: 9px; }
+  /* The drawings differ in width (a ring, a calendar, a clock), so each sits against the left edge
+     and its number and label against the right: both edges line up down the three tiles. */
+  .hstat { --hue: var(--accent); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center;
+    min-height: 68px; padding: 10px 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--hue) 30%, transparent);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--hue) 24%, var(--surface)), color-mix(in srgb, var(--hue) 9%, var(--surface))); }
+  .hstat.dys { --hue: #12a594; }
+  .hstat.rate { --hue: #f0722e; }
+  .hstat > .viz, .hstat > .dots, .hstat > .bars { grid-row: 1 / 3; justify-self: start; }
+  .hstat > b, .hstat > span:not(.viz) { text-align: right; }
+  .hstat .viz { width: 46px; height: 46px; }
+  .hstat .viz svg { display: block; width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .hstat .track { stroke: color-mix(in srgb, var(--hue) 24%, transparent); stroke-width: 5; }
+  .hstat .arc { stroke: var(--hue); stroke-width: 5; }
+  .hstat .hands { stroke: var(--text); stroke-width: 2.4; }
+  .hstat .face { fill: color-mix(in srgb, var(--hue) 20%, transparent); }
+  .hstat .slice { fill: var(--hue); }
+  .hstat .tick { stroke: color-mix(in srgb, var(--text) 55%, transparent); stroke-width: 1.6; }
+  .hstat .pin { fill: var(--text); }
+  .hstat b { align-self: end; font-size: 27px; font-weight: 820; letter-spacing: -.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hstat b small { margin-left: 1px; font-size: 13px; font-weight: 650; letter-spacing: 0; color: var(--muted); }
+  .hstat > span:not(.viz) { align-self: start; font-size: 11.5px; line-height: 1.2; font-weight: 560; color: color-mix(in srgb, var(--text) 72%, var(--hue)); }
+  .hstat .dots { display: grid; grid-template-columns: repeat(7, 7px); gap: 2px; }
+  .hstat .dots em { font-style: normal; font-size: 7px; font-weight: 700; line-height: 8px; text-align: center; color: var(--muted); }
+  .hstat .dots i { width: 7px; height: 7px; border-radius: 2px; background: color-mix(in srgb, var(--text) 13%, transparent); }
+  .hstat .dots i.no { background: none; }
+  .hstat .dots i.d1, .hstat .bars i.d1 { background: color-mix(in srgb, var(--hue) 55%, transparent); }
+  .hstat .dots i.d2, .hstat .bars i.d2 { background: color-mix(in srgb, var(--hue) 80%, transparent); }
+  .hstat .dots i.d3, .hstat .bars i.d3 { background: var(--hue); }
+  .hstat .bars { display: flex; align-items: flex-end; gap: 3px; height: 46px; padding-bottom: 10px; }
+  .hstat .bars i { position: relative; width: 6px; height: var(--h); border-radius: 2px; background: color-mix(in srgb, var(--text) 13%, transparent); }
+  .hstat .bars i::after { content: attr(data-d); position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); font-style: normal;
+    font-size: 7px; font-weight: 700; line-height: 8px; color: var(--muted); }
+  .hstat .bars i { align-self: flex-end; }
+  @media (max-width: 640px) {
+    .hgroup { grid-template-columns: minmax(0, 1fr); }
+    .hgroup header { position: static; margin-bottom: 10px; }
+    .hstats { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+    /* side by side here: the drawings share one height, so the three numbers sit on the same line */
+    .hstat { grid-template-columns: minmax(0, 1fr); grid-template-rows: 70px; align-content: start; gap: 2px; padding: 10px; }
+    .hstats.wk .hstat { grid-template-rows: 46px; }
+    .hstat > .viz, .hstat > .dots, .hstat > .bars { grid-row: auto; justify-self: start; align-self: center; margin-bottom: 7px; }
+    .hstat > b, .hstat > span:not(.viz) { text-align: left; }
+    .hstat .viz { width: 40px; height: 40px; }
+    .hstat b { font-size: 23px; }
+  }
+
+  .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 16px 12px; }
+  .htile { position: relative; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .htile .poster { position: relative; box-shadow: var(--shadow); transition: transform .15s ease, box-shadow .15s ease; }
+  .htile:hover .poster, .htile:focus-visible .poster { transform: translateY(-3px) scale(1.02); box-shadow: var(--shadow-up); }
+  .htile b { display: block; margin-top: 7px; font-size: 13px; font-weight: 620; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .htile > span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .htile .tag.svc { left: auto; right: 7px; top: auto; bottom: 7px; }
+  .hmore { padding: 28px 0 8px; text-align: center; font-size: 12.5px; color: var(--muted); }
+  .range .count { margin: 0; padding: 0; }
+
+  /* stats: a look back, in panels. The bold ones are fixed deep colours with white text in both themes. */
+  .range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chip { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 580; color: var(--text); }
+  .chip:hover { background: var(--line); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .dates { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .date { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .date input { height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+  .wrapd { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+  .panel { grid-column: span 12; position: relative; min-width: 0; overflow: hidden; padding: 18px 20px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+  .panel h3 { margin: 0 0 12px; font-size: 12px; font-weight: 720; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .panel .sub { margin: -6px 0 12px; font-size: 12.5px; color: var(--muted); }
+  .panel.bold { border-color: transparent; color: #fff; }
+  .panel.bold h3 { color: rgba(255, 255, 255, .8); }
+  .panel > .name { font-size: clamp(30px, 3.6vw, 44px); font-weight: 800; letter-spacing: -.04em; line-height: 1.05; }
+  .panel.bold p { margin: 8px 0 0; font-size: 15px; color: rgba(255, 255, 255, .92); }
+  .cards .panel { grid-column: auto; }
+  .noart { display: block; background: var(--line); }
+  .hero { display: flex; align-items: center; gap: 24px; min-height: 236px; padding: 24px 28px; background: linear-gradient(125deg, #3730a3, #6d28d9 55%, #a21caf); }
+  .hero small { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .82); }
+  .huge { margin: 4px 0 10px; font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1; white-space: nowrap; }
+  .huge b { margin-right: 10px; font-size: clamp(64px, 9vw, 116px); font-weight: 820; letter-spacing: -.055em; }
+  .hero p { font-size: 16px; font-weight: 560; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .facts span { padding: 5px 11px; border-radius: 999px; background: rgba(255, 255, 255, .15); font-size: 13px; }
+  .wall { display: flex; flex: none; margin-left: auto; padding: 0 14px 0 44px; }
+  .wall img { width: 96px; height: 144px; margin-left: -38px; border-radius: 8px; object-fit: cover; box-shadow: 0 8px 22px rgba(0, 0, 0, .38);
+    transform: rotate(calc(var(--i) * 2.4deg)) translateY(calc(var(--i) * var(--i) * 1.7px)); }
+  .top5 { grid-column: span 7; }
+  .top5 ol { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+  .top5 li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .top5 li > i { flex: none; width: 20px; font-style: normal; font-size: 24px; font-weight: 800; letter-spacing: -.04em; color: var(--muted); }
+  .top5 li > div { min-width: 0; }
+  .top5 img, .top5 .noart { flex: none; width: 46px; height: 69px; border-radius: 6px; object-fit: cover; background: var(--line); }
+  .top5 b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .top5 span { display: block; font-size: 12.5px; color: var(--muted); }
+  .top5 li.first { position: relative; grid-row: 1 / span 4; flex-direction: column; align-items: flex-start; gap: 8px; width: 190px; }
+  .top5 li.first img, .top5 li.first .noart { width: 190px; height: 285px; border-radius: 12px; }
+  .top5 li.first > i { position: absolute; left: 12px; top: 196px; width: auto; font-size: 84px; line-height: 1; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, .7); }
+  .top5 li.first b { font-size: 17px; white-space: normal; }
+  .top5 li.first > div { width: 100%; }
+  .style { grid-column: span 5; background: linear-gradient(140deg, #c2410c, #be185d); }
+  .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+  .meters div { padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, .15); }
+  .meters b { display: block; font-size: 20px; letter-spacing: -.02em; }
+  .meters span { font-size: 12px; color: rgba(255, 255, 255, .88); }
+  .tl { display: flex; align-items: flex-start; overflow-x: auto; }
+  .tick { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
+  .tl.art .tick { min-width: 66px; }
+  .barbox { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; height: 150px; border-bottom: 1px solid var(--line); }
+  .barbox i { display: block; flex: none; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--s1); }
+  .barbox em { font-style: normal; font-size: 11px; font-weight: 650; line-height: 18px; }
+  .tick:hover i, .tick:focus-visible i { filter: brightness(1.18); }
+  .tick > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tick .when { height: 14px; line-height: 14px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .tick img, .tick .noart { width: 60px; height: 90px; border-radius: 6px; object-fit: cover; background: var(--line); }
+  .tick .noart.none { visibility: hidden; }
+  .tick .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 2.5em; font-size: 11.5px; font-weight: 600; line-height: 1.25; text-align: center; }
+  .tick .g { height: 14px; line-height: 14px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .recs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .rec { display: flex; gap: 12px; min-width: 0; padding: 10px; border-radius: 14px; background: var(--bg); }
+  .rec img, .rec .noart { flex: none; width: 56px; height: 84px; border-radius: 6px; object-fit: cover; background: var(--line); }
+  .rec div { display: flex; flex-direction: column; min-width: 0; }
+  .rec small { font-size: 11px; font-weight: 720; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .rec b { font-size: 21px; font-weight: 780; letter-spacing: -.03em; line-height: 1.25; }
+  .rec strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 640; }
+  .rec span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+  .genres { grid-column: span 5; background: linear-gradient(150deg, #0f766e, #155e75); }
+  .genres ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+  .genres li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; }
+  .genres li i { font-style: normal; font-size: 17px; font-weight: 800; color: rgba(255, 255, 255, .72); }
+  .genres li b { font-size: 23px; font-weight: 780; letter-spacing: -.03em; line-height: 1.15; }
+  .genres li:first-child b { font-size: 36px; }
+  .genres li span { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .genres li u { grid-column: 2 / -1; height: 4px; margin-top: 4px; border-radius: 0 2px 2px 0; background: rgba(255, 255, 255, .88); }
+  .genres p { font-size: 12px !important; }
+  .heatp { grid-column: span 7; }
+  .heat { display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+  .heat.months { grid-template-columns: auto repeat(12, minmax(0, 1fr)); align-items: center; }
+  .heat.months button { height: 17px; }
+  .heat.months .hd { text-align: center; }
+  .heat.months .yr { padding-right: 6px; font-variant-numeric: tabular-nums; }
+  .heat.days { grid-auto-flow: column; grid-template-rows: 14px repeat(7, auto); justify-content: start; padding: 2px; }
+  .heat.days button { width: 100%; aspect-ratio: 1; }
+  .heat.days .hd { overflow: visible; white-space: nowrap; }
+  .heat.days .yr { padding-right: 4px; align-self: center; line-height: 1; }
+  .heat button { padding: 0; border: 0; border-radius: 3px; background: var(--line); cursor: default; }
+  .heat button:hover, .heat button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+  .l1 { background: color-mix(in srgb, var(--s1) 28%, var(--surface)) !important; }
+  .l2 { background: color-mix(in srgb, var(--s1) 52%, var(--surface)) !important; }
+  .l3 { background: color-mix(in srgb, var(--s1) 76%, var(--surface)) !important; }
+  .l4 { background: var(--s1) !important; }
+  .heatkey { display: flex; align-items: center; gap: 4px; margin-top: 12px; font-size: 11.5px; color: var(--muted); }
+  .heatkey i { width: 12px; height: 12px; border-radius: 3px; background: var(--line); }
+  .season { background: linear-gradient(150deg, #1d4ed8, #3730a3); }
+  .mini { display: flex; align-items: flex-end; gap: 4px; height: 96px; margin-top: 16px; }
+  .mini button { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, .85); font: inherit; font-size: 11px; cursor: default; }
+  .mini i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: rgba(255, 255, 255, .9); }
+  .cards .otd { grid-column: 1 / -1; }
+  .otd .years { display: flex; gap: 14px; overflow-x: auto; }
+  .otd .years > div { display: flex; align-items: flex-end; gap: 4px; flex: none; }
+  .otd small { align-self: flex-start; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11.5px; font-weight: 650; color: var(--muted); }
+  .otd button { padding: 0; border: 0; background: none; cursor: default; }
+  .otd img, .otd .noart { display: block; width: 54px; height: 81px; border-radius: 6px; object-fit: cover; background: var(--line); overflow: hidden; font-size: 10px; color: var(--muted); }
+  .note { margin: 16px 0 0; font-size: 12.5px; color: var(--muted); }
+  .note a { color: var(--accent); }
+  @media (max-width: 900px) {
+    .top5, .style, .genres, .heatp { grid-column: span 12; }
+    .wall { display: none; }
+    .dates { margin-left: 0; }
+  }
+  @media (max-width: 520px) {
+    .top5 ol { grid-template-columns: minmax(0, 1fr); }
+    .top5 li.first { grid-row: auto; }
+    .hero { padding: 20px; }
+  }
+
+  @media (max-width: 560px) {
+    .bar { flex-wrap: wrap; padding: 6px 12px; }
+    .bar .filters { order: 3; flex-basis: 100%; }
+    .bar .filters:empty { display: none; }
+    .tiles .tile { flex-basis: 116px; }
+    .sheet { grid-template-columns: 1fr; gap: 16px; padding: 20px; }
+    .sheet .poster { width: 132px; }
+  }
+</style>
+</head>
+<body>
+<!-- the mark: one poster picked out of the stack -->
+<template id="logo"><svg viewBox="0 0 28 28" aria-hidden="true">
+  <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d5dfc"/><stop offset="1" stop-color="#e056b6"/></linearGradient></defs>
+  <rect x="2.5" y="6" width="13" height="18.5" rx="3.4" fill="url(#lg)" opacity=".32" transform="rotate(-12 9 15.25)"/>
+  <rect x="6" y="4.8" width="13.5" height="19.4" rx="3.6" fill="url(#lg)" opacity=".55" transform="rotate(-3 12.75 14.5)"/>
+  <rect x="10" y="3.5" width="14.5" height="21" rx="3.9" fill="url(#lg)" transform="rotate(7 17.25 14)"/>
+  <path d="M17.3 8.6c.55 3.5 1.75 4.7 5.2 5.3-3.45.6-4.65 1.8-5.2 5.3-.55-3.5-1.75-4.7-5.2-5.3 3.45-.6 4.65-1.8 5.2-5.3z" fill="#fff"/>
+</svg></template>
+<nav class="bar" id="bar"></nav>
+<main id="view"></main>
+<dialog id="sheet"></dialog>
+<dialog id="ask"></dialog>
+
+<script src="stats.js"></script>
+<script>
+const RATING_SETS = {
+  kids: ["G", "TV-Y", "TV-Y7", "TV-G"],
+  family: ["G", "PG", "TV-Y", "TV-Y7", "TV-G", "TV-PG"],
+  teens: ["PG-13", "TV-14"],
+  adults: ["R", "NC-17", "TV-MA"],
+};
+const RATINGS = ["G", "PG", "PG-13", "R", "TV-Y", "TV-Y7", "TV-G", "TV-PG", "TV-14", "TV-MA", "NR"];
+const ERAS = { "2020s": [2020, 2099], "2010s": [2010, 2019], "2000s": [2000, 2009], "1990s": [1990, 1999],
+  "1980s": [1980, 1989], "Before 1980": [0, 1979] };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const CHUNK = 24;  // tiles added to a row at a time as it scrolls
+
+let DATA, feedback = {}, showHidden = false;
+let rowState = {};  // per row: how many tiles are drawn and how far it is scrolled
+const DEFAULTS = { type: "", rating: "", era: "", years: "", sort: "match" };  // era: decades, comma-joined; years: "1994-2008"
+const filt = { ...DEFAULTS };  // mirrored in the URL query so a reload keeps it
+let on = new Set(["amp"]);     // streaming services to show; also in the URL (?on=amp,nfx) and remembered
+let channelsOn = true;         // also show what a paid add-on channel inside those services carries (?channels=0 hides it); remembered
+let paid = true;               // also show what those services rent or sell on top (?extra=0 hides it); remembered
+const view = document.getElementById("view"), bar = document.getElementById("bar"), sheet = document.getElementById("sheet"), ask = document.getElementById("ask");
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+}
+function put(...kids) {
+  view.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+}
+
+function length(t) {
+  if (t.type === "tv") return t.seasons ? `${t.seasons} season${t.seasons > 1 ? "s" : ""}` : "Series";
+  if (!t.runtime) return "Film";
+  const hrs = Math.floor(t.runtime / 60), min = t.runtime % 60;
+  return hrs ? `${hrs}h ${min}m` : `${min}m`;
+}
+const when = (d) => MONTHS[+d.slice(5, 7) - 1] + " " + d.slice(0, 4);
+const day = (d) => MONTHS[+d.slice(5, 7) - 1] + " " + +d.slice(8, 10) + ", " + d.slice(0, 4);
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const num = (n) => Math.round(n).toLocaleString("en-US");
+const plural = (n, word) => num(n) + " " + word + (n === 1 ? "" : "s");
+// A saved mark is the bare verdict, or { verdict, date } when it carries the day it was watched.
+const verdict = (id) => { const m = feedback[id]; return m ? (m.verdict || m) : null; };
+const lastOf = (t) => t.last || (feedback[t.id] && feedback[t.id].date) || null;
+const isWatched = (t) => !!t.last || !!feedback[t.id];
+const meta = (t, extra) => h("div", { class: "meta" },
+  h("span", { class: "badge" }, t.rating || "NR"),
+  h("span", {}, [t.year, length(t), t.type === "tv" ? "TV" : "Film"].filter(Boolean).join(" · ")),
+  t.imdb ? h("span", {}, "★ " + t.imdb.toFixed(1)) : null,
+  lastOf(t) ? h("span", {}, "Watched " + when(lastOf(t))) : null,
+  extra);
+const posterImg = (t) => t.poster ? h("img", { src: t.poster, alt: "", loading: "lazy" }) : null;
+
+/* theme */
+function applyTheme(theme) { document.documentElement.dataset.theme = theme; }
+function currentTheme() {
+  try { const saved = localStorage.getItem("recco.theme"); if (saved) return saved; } catch {}
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("recco.theme", next); } catch {}
+  applyTheme(next);
+  drawBar();
+}
+
+/* feedback */
+async function loadFeedback() {
+  try {
+    const r = await fetch("/api/feedback");
+    if (!r.ok) throw 0;
+    feedback = await r.json();
+  } catch {
+    try { feedback = JSON.parse(localStorage.getItem("recco.feedback") || "{}"); } catch {}
+  }
+}
+async function mark(id, verdict, date) {
+  if (verdict) feedback[id] = date ? { verdict, date } : verdict; else delete feedback[id];
+  try { localStorage.setItem("recco.feedback", JSON.stringify(feedback)); } catch {}
+  try {
+    await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, verdict: verdict || null, date: date || null }) });
+  } catch {}
+  if (sheet.open) sheet.close();
+  route(false);
+}
+/* Marking watched asks for the day, today by default; "Not sure when" saves the mark with no day. */
+function askWatched(t) {
+  const today = iso(new Date());
+  const input = h("input", { type: "date", value: today, max: today, required: true, "aria-label": "Date watched" });
+  ask.replaceChildren(h("form", { method: "dialog", onsubmit: () => mark(t.id, "seen", input.value) },
+    h("h3", {}, "Watched " + t.title),
+    input,
+    h("div", { class: "acts" },
+      h("button", { class: "btn primary", type: "submit" }, "Save"),
+      h("button", { class: "btn", type: "button", onclick: () => { ask.close(); mark(t.id, "seen"); } }, "Not sure when"),
+      h("button", { class: "btn quiet", type: "button", onclick: () => ask.close() }, "Cancel"))));
+  ask.showModal();
+  input.focus();
+}
+ask.addEventListener("click", (e) => { if (e.target === ask) ask.close(); });
+function markButtons(t) {
+  if (t.last) return [];
+  if (feedback[t.id]) return [h("button", { class: "btn quiet", type: "button", onclick: () => mark(t.id, null) }, "Unmark")];
+  return [h("button", { class: "btn quiet", type: "button", onclick: () => askWatched(t) }, "Watched it"),
+          h("button", { class: "btn quiet", type: "button", onclick: () => mark(t.id, "nope") }, "Not for me")];
+}
+
+/* One "Watch on ..." link per service that includes the title, one per add-on channel that carries
+   it, and one "Rent / Buy on ..." link per service that sells it and does not include it; the services
+   switched on come first. */
+function watchLinks(t) {
+  const name = (c) => (DATA.services || {})[c] || c;
+  const first = (a, b) => on.has(b) - on.has(a);
+  const inc = Object.keys(t.services || {}).filter((c) => t.services[c]).sort(first);
+  const pay = Object.keys(t.extra || {}).filter((c) => t.extra[c].url && !inc.includes(c)).sort(first);
+  const deal = (d) => [d.rent != null && "Rent " + money(d.rent), d.buy != null && "Buy " + money(d.buy)].filter(Boolean).join(" · ") || "Rent or buy";
+  const chan = Object.keys(t.channels || {}).filter((c) => !inc.includes(c)).sort(first)
+    .flatMap((c) => t.channels[c].filter((ch) => ch.url).map((ch) => [c, ch]));
+  const link = (href, label) => h("a", { class: "btn", href, target: "_blank", rel: "noopener" }, label);
+  const watch = inc.map((c) => link(t.services[c], "Watch on " + name(c)));
+  const channels = chan.map(([c, ch]) => link(ch.url, `${ch.name} channel in ${storeName(c)}`));
+  const store = (c) => link(t.extra[c].url, deal(t.extra[c]) + " on " + name(c).replace(/^Apple TV\+$/, "Apple TV"));  // the store is the Apple TV app, not the subscription
+  // Included first; then, as on the tile, a rental before a channel (unless rentals are switched off)
+  // and a channel before buying.
+  const rent = pay.filter((c) => t.extra[c].rent != null), buy = pay.filter((c) => t.extra[c].rent == null);
+  const links = tier(t) === 1 ? [...watch, ...channels, ...rent.map(store), ...buy.map(store)]
+    : [...watch, ...rent.map(store), ...channels, ...buy.map(store)];
+  if (links.length) links[0].classList.add("primary");
+  return links;
+}
+/* Included with a service that is switched on, or only for extra money. */
+function costBadge(t) {
+  if (isWatched(t) && ![t.services, t.extra, t.channels].some((x) => x && Object.keys(x).length)) return null;
+  const inc = shownServices(t);
+  if (inc.length) return h("span", { class: "badge" }, "Included with " + inc.map((c) => DATA.services[c]).join(", "));
+  // The same order as the tile: a rental is the cheaper way in, then a channel, then buying.
+  const ways = channelWays(t);
+  if (ways.length && tier(t) === 1) return h("span", { class: "badge pay" }, `Needs the ${ways[0][1].name} channel`);
+  return payServices(t).length ? h("span", { class: "badge pay" }, "Costs extra")
+    : ways.length ? h("span", { class: "badge pay" }, `Needs the ${ways[0][1].name} channel`) : null;
+}
+
+/* detail sheet */
+function openSheet(t) {
+  sheet.replaceChildren(
+    h("button", { class: "x", type: "button", "aria-label": "Close", onclick: () => sheet.close() }, "×"),
+    h("div", { class: "sheet" },
+      t.poster && h("img", { class: "glow", src: t.poster, alt: "" }),
+      h("div", { class: "poster" + (t.poster ? "" : " blank") }, posterImg(t) || t.title),
+      h("div", {},
+        h("h2", {}, t.title),
+        meta(t, costBadge(t)),
+        t.note && h("p", { class: "why" }, h("small", {}, "Why this"), t.note),
+        h("p", {}, t.desc || ""),
+        t.because && t.because.length ? h("p", { class: "dim" }, "Closest to what you've watched: " + t.because.join(", ") + ".") : null,
+        h("div", { class: "acts" },
+          watchLinks(t),
+          t.jw && h("a", { class: "btn", href: t.jw, target: "_blank", rel: "noopener" }, "More info"),
+          markButtons(t)))));
+  sheet.showModal();
+}
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+
+/* services */
+const serviceCodes = () => Object.keys(DATA.services || {});
+/* A title is included where a switched-on service carries it in the subscription; failing that it
+   costs extra where a switched-on service rents or sells it. */
+const shownServices = (t) => serviceCodes().filter((c) => on.has(c) && c in (t.services || {}));
+const payServices = (t) => shownServices(t).length ? [] : serviceCodes().filter((c) => on.has(c) && c in (t.extra || {}));
+/* Failing included, it may be on an add-on channel sold inside a switched-on service (the Paramount+
+   channel in Prime Video): a second subscription. [[service code, channel], ...] */
+const channelWays = (t) => shownServices(t).length ? []
+  : serviceCodes().filter((c) => on.has(c)).flatMap((c) => ((t.channels || {})[c] || []).map((ch) => [c, ch]));
+const available = (t) => shownServices(t).length > 0 || (channelsOn && channelWays(t).length > 0) || (paid && payServices(t).length > 0);
+const hasChannels = () => [DATA.heap, ...DATA.styles.map((s) => s.picks)].some((list) => list.some((t) => t.channels && Object.keys(t.channels).length));
+const storeName = (c) => ((DATA.services || {})[c] || c).replace(/^Apple TV\+$/, "Apple TV").replace(/^Prime$/, "Prime Video");
+function setChannels(value) {
+  channelsOn = value;
+  try { localStorage.setItem("recco.channels", channelsOn ? "1" : "0"); } catch {}
+  writeFilters();
+  rowState = {};
+  route(false);
+  const again = bar.querySelector('.menu [data-code="channels"]');
+  if (again) again.focus();
+}
+const hasExtra = () => DATA.heap.some((t) => !Object.keys(t.services).length) || DATA.styles.some((s) => s.picks.some((t) => !Object.keys(t.services).length));
+const money = (v) => "$" + v.toFixed(2);
+/* The cheapest way in: "Rent $3.99", else "Buy $9.99". */
+function price(t, codes) {
+  const deals = codes.map((c) => t.extra[c]);
+  const rent = Math.min(...deals.map((d) => d.rent ?? Infinity)), buy = Math.min(...deals.map((d) => d.buy ?? Infinity));
+  return rent < Infinity ? "Rent " + money(rent) : buy < Infinity ? "Buy " + money(buy) : "Rent or buy";
+}
+function setPaid(value) {
+  paid = value;
+  try { localStorage.setItem("recco.extra", paid ? "1" : "0"); } catch {}
+  writeFilters();
+  rowState = {};
+  route(false);
+  const again = bar.querySelector('.menu [data-code="paid"]');
+  if (again) again.focus();
+}
+let servicesOpen = false;       // the services menu stays open while boxes are ticked
+function setServices(next, focus) {
+  if (!next.size) return;  // always at least one
+  on = next;
+  try { localStorage.setItem("recco.on", [...on].join(",")); } catch {}
+  writeFilters();
+  rowState = {};
+  route(false);
+  const again = bar.querySelector('.menu [data-code="' + focus + '"]');
+  if (again) again.focus();
+}
+function toggleService(code) {
+  const next = new Set(on);
+  if (next.has(code)) next.delete(code); else next.add(code);
+  setServices(next, code);
+}
+function openServices(open, refocus) {
+  if (servicesOpen === open) return;
+  servicesOpen = open;
+  if (open) eraOpen = false;
+  drawBar();
+  if (refocus) bar.querySelector(".drop > .pill").focus();
+}
+function servicesLabel() {
+  const names = serviceCodes().filter((c) => on.has(c)).map((c) => DATA.services[c]);
+  if (names.length === serviceCodes().length) return "All services";
+  return names.length > 1 ? names[0] + " + " + (names.length - 1) : names[0];
+}
+function servicesMenu() {
+  const codes = serviceCodes(), all = on.size === codes.length;
+  const item = (code, label, checked, act) => h("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(checked),
+    "data-code": code, onclick: act }, h("i", {}, "\u2713"), label);
+  return h("div", { class: "drop" },
+    h("button", { type: "button", class: "pill" + (on.size > 1 || !on.has(codes[0]) ? " on" : ""), "aria-haspopup": "menu",
+      "aria-expanded": String(servicesOpen), "aria-label": "Services", onclick: () => openServices(!servicesOpen, true) }, servicesLabel()),
+    servicesOpen ? h("div", { class: "menu", role: "menu", "aria-label": "Services" },
+      codes.map((c) => item(c, DATA.services[c], on.has(c), () => toggleService(c))),
+      h("hr", {}),
+      item("all", "All services", all, () => setServices(new Set(all ? codes.slice(0, 1) : codes), "all")),
+      hasChannels() || hasExtra() ? h("hr", {}) : null,
+      hasChannels() ? item("channels", "Add-on channels too", channelsOn, () => setChannels(!channelsOn)) : null,
+      hasExtra() ? item("paid", "Rent or buy too", paid, () => setPaid(!paid)) : null) : null);
+}
+addEventListener("click", (e) => { if (servicesOpen && !e.target.closest(".drop")) openServices(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && servicesOpen) openServices(false, true); });
+function readServices(q) {
+  let saved = null;
+  try { saved = localStorage.getItem("recco.on"); } catch {}
+  const want = (q.get("on") || saved || "amp").split(",").filter((c) => c in DATA.services);
+  on = new Set(want.length ? want : serviceCodes().slice(0, 1));
+  let keep = null;
+  try { keep = localStorage.getItem("recco.extra"); } catch {}
+  paid = (q.get("extra") || keep || "1") !== "0";
+  try { keep = localStorage.getItem("recco.channels"); } catch {}
+  channelsOn = (q.get("channels") || keep || "1") !== "0";
+}
+
+/* filters: the same ones on both pages */
+function matches(t) {
+  if (filt.type && t.type !== filt.type) return false;
+  if (filt.rating && !(RATING_SETS[filt.rating] || [filt.rating]).includes(t.rg)) return false;
+  const spans = filt.years ? [filt.years.split("-").map(Number)] : eraKeys().map((k) => ERAS[k]);
+  if (spans.length && !(t.year && spans.some(([a, b]) => t.year >= a && t.year <= b))) return false;
+  return true;
+}
+function setFilter(key, value) {
+  filt[key] = value;
+  writeFilters();
+  rowState = {};
+  route(false);
+}
+/* The filters live in the URL query (?type=tv&rating=family), ahead of the #heap hash. */
+function readFilters() {
+  const q = new URLSearchParams(location.search);
+  const valid = {
+    type: (v) => v === "movie" || v === "tv",
+    rating: (v) => v in RATING_SETS || RATINGS.includes(v),
+    era: (v) => v.split(",").every((k) => k in ERAS),
+    years: (v) => /^\d{4}-\d{4}$/.test(v) && +v.slice(0, 4) <= +v.slice(5),
+    sort: (v) => v in SORTS,
+  };
+  for (const k of Object.keys(DEFAULTS)) {
+    const v = q.get(k);
+    filt[k] = v != null && valid[k](v) ? v : DEFAULTS[k];
+  }
+  readServices(q);
+  // The Watch History page: ?by=week groups by week, ?svc=nfx keeps one service (or several, with commas).
+  histUnit = q.get("by") === "week" ? "week" : "month";
+  histCodes = (q.get("svc") || "").split(",").filter(Boolean);
+  // The Stats period: ?range=ytd (or 30d, 90d, 1y, last, 5y, a year), or ?from=2024-03-01&to=2024-06-30.
+  const r = q.get("range") || { "12m": "1y" }[q.get("period")] || q.get("period") || "";
+  rangeFrom = q.get("from") || ""; rangeTo = q.get("to") || "";
+  rangeKey = Tally.isDay(rangeFrom) && Tally.isDay(rangeTo) ? "custom" : /^\d{4}$/.test(r) || Tally.PRESETS.some(([k]) => k === r) ? r : "";
+}
+function writeFilters() {
+  const q = new URLSearchParams();
+  for (const k of Object.keys(DEFAULTS)) if (filt[k] !== DEFAULTS[k]) q.set(k, filt[k]);
+  if (serviceCodes().length > 1) q.set("on", serviceCodes().filter((c) => on.has(c)).join(","));
+  if (!paid) q.set("extra", "0");
+  if (!channelsOn) q.set("channels", "0");
+  if (histUnit === "week") q.set("by", "week");
+  if (histCodes.length) q.set("svc", histCodes.join(","));
+  if (rangeKey === "custom") { q.set("from", rangeFrom); q.set("to", rangeTo); }
+  else if (rangeKey) q.set("range", rangeKey);
+  const qs = q.toString().replace(/%2C/g, ",");
+  history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+}
+/* Released: any number of decades, or any two years. One pill that opens a checklist, like the services. */
+let eraOpen = false;
+const eraKeys = () => filt.era ? filt.era.split(",") : [];
+function setEra(era, years, focus) {
+  filt.era = era; filt.years = years;
+  writeFilters();
+  rowState = {};
+  route(false);
+  const again = focus && bar.querySelector('.menu [data-code="' + focus + '"]');
+  if (again) again.focus();
+}
+function toggleEra(key) {
+  const keys = eraKeys(), next = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key];
+  setEra(Object.keys(ERAS).filter((k) => next.includes(k)).join(","), "", key);
+}
+/* One year alone leaves the other end open: "from 1994" runs to this year, "to 1994" starts at the first films. */
+function setYears(from, to) {
+  let a = +from || 0, b = +to || 0;
+  if (!a && !b) return setEra("", "");
+  a = a || 1900; b = b || new Date().getFullYear();
+  if (a > b) [a, b] = [b, a];
+  setEra("", a + "-" + b);
+}
+function eraLabel() {
+  if (filt.years) { const [a, b] = filt.years.split("-"); return a === b ? a : `${a} to ${b}`; }
+  const keys = eraKeys(), all = Object.keys(ERAS);
+  if (keys.length < 2) return keys[0] || "Any year";
+  const together = all.indexOf(keys[keys.length - 1]) - all.indexOf(keys[0]) === keys.length - 1;
+  return together ? `${keys[keys.length - 1]} to ${keys[0]}` : `${keys[0]} + ${keys.length - 1}`;
+}
+function openEras(open, refocus) {
+  if (eraOpen === open) return;
+  eraOpen = open;
+  if (open) servicesOpen = false;
+  drawBar();
+  if (refocus) bar.querySelector(".drop.era > .pill").focus();
+}
+function eraMenu() {
+  const keys = eraKeys(), [from, to] = filt.years ? filt.years.split("-") : ["", ""];
+  const item = (code, label, checked, act) => h("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(checked),
+    "data-code": code, onclick: act }, h("i", {}, "\u2713"), label);
+  const year = (label, value, other) => h("input", { type: "number", inputmode: "numeric", min: "1900", max: String(new Date().getFullYear()),
+    placeholder: label, "aria-label": label + " year", value,
+    onchange: (e) => { const box = e.target.closest(".yrs").querySelectorAll("input"); setYears(box[0].value, box[1].value); },
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
+  return h("div", { class: "drop era" },
+    h("button", { type: "button", class: "pill" + (filt.era || filt.years ? " on" : ""), "aria-haspopup": "menu",
+      "aria-expanded": String(eraOpen), "aria-label": "Released", onclick: () => openEras(!eraOpen, true) }, eraLabel()),
+    eraOpen ? h("div", { class: "menu", role: "menu", "aria-label": "Released" },
+      item("any", "Any year", !filt.era && !filt.years, () => setEra("", "", "any")),
+      h("hr", {}),
+      Object.keys(ERAS).map((k) => item(k, k, keys.includes(k), () => toggleEra(k))),
+      h("hr", {}),
+      h("div", { class: "yrs" }, year("From", from), h("span", {}, "to"), year("To", to))) : null);
+}
+addEventListener("click", (e) => { if (eraOpen && !e.target.closest(".drop.era")) openEras(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && eraOpen) openEras(false, true); });
+function select(key, label, options, neutral = "") {
+  const el = h("select", { "aria-label": label, class: "pill" + (filt[key] !== neutral ? " on" : ""),
+    onchange: (e) => setFilter(key, e.target.value) },
+    options.map((o) => Array.isArray(o)
+      ? h("option", { value: o[0] }, o[1])
+      : h("optgroup", { label: o.label }, o.items.map((i) => h("option", { value: i[0] }, i[1])))));
+  el.value = filt[key];
+  return el;
+}
+
+/* top bar: Picks and Heap with their filters on the left; Stats, Watch History and Import on the right */
+const where = () => location.hash === "#heap" ? "heap" : location.hash === "#stats" ? "stats" : location.hash.startsWith("#import") ? "import" : location.hash.startsWith("#history") ? "history" : "picks";
+function drawBar() {
+  const at = where();
+  const tab = (name, href, label) => h("a", { class: "tab" + (at === name ? " active" : ""), href }, label);
+  const shelves = at === "picks" || at === "heap";
+  bar.replaceChildren(...[
+    h("a", { class: "brand", href: "#", "aria-label": "recco" }, document.getElementById("logo").content.cloneNode(true), h("span", {}, "rec", h("em", {}, "co"))),
+    tab("picks", "#", "Picks"),
+    tab("heap", "#heap", "Heap"),
+    h("div", { class: "filters" }, shelves ? [
+    serviceCodes().length > 1 ? servicesMenu() : null,
+    h("div", { class: "seg", role: "group", "aria-label": "Films or TV" },
+      [["", "All"], ["movie", "Films"], ["tv", "TV"]].map(([v, label]) =>
+        h("button", { type: "button", class: filt.type === v ? "on" : "", "aria-pressed": String(filt.type === v),
+          onclick: () => setFilter("type", v) }, label))),
+    select("rating", "Rating", [["", "Any rating"],
+      { label: "Audience", items: [["kids", "Little kids"], ["family", "Family (up to PG)"], ["teens", "Teens (PG-13, TV-14)"], ["adults", "Adults (R, TV-MA)"]] },
+      { label: "Exact", items: RATINGS.map((r) => [r, r === "NR" ? "Not rated" : r]) }]),
+    eraMenu(),
+    at === "heap" ? select("sort", "Sort", [["match", "Best match"], ["new", "Newest"], ["old", "Oldest"], ["imdb", "Highest IMDb"]], "match") : null] : []),
+    h("div", { class: "right" },
+      tab("stats", "#stats", "Stats"),
+      tab("history", "#history", "Watch History"),
+      tab("import", "#import", "Import"),
+      h("button", { class: "theme", type: "button", onclick: toggleTheme },
+        document.documentElement.dataset.theme === "dark" ? "Light" : "Dark"))].filter(Boolean));
+}
+
+/* The corner label of a fresh tile. Included titles are only labelled when several services are on
+   (which one); a title that costs extra always says so, with the cheapest price. */
+function tag(t) {
+  const inc = shownServices(t), pay = payServices(t);
+  if (inc.length) return on.size > 1 ? h("span", { class: "tag" }, inc.map((c) => DATA.services[c]).join(" · ")) : null;
+  /* A rental is the cheapest way in; failing that the channel; failing that the price to buy. */
+  const ways = channelsOn ? channelWays(t) : [];
+  if (paid && pay.length && (!ways.length || pay.some((c) => t.extra[c].rent != null))) return h("span", { class: "tag pay", title: "Not included: costs extra" },
+    (on.size > 1 ? DATA.services[pay[0]] + " · " : "") + price(t, pay));
+  if (!ways.length) return null;
+  return h("span", { class: "tag chan", title: `Not included: needs the ${ways[0][1].name} channel in ${storeName(ways[0][0])}` },
+    ways[0][1].name + " channel" + (ways.length > 1 ? " +" + (ways.length - 1) : ""));
+}
+
+function tile(t) {
+  const grey = isWatched(t);
+  const marked = !!feedback[t.id];
+  return h("div", { class: "tile" + (grey ? " watched" : "") },
+    h("button", { class: "open", type: "button", onclick: () => openSheet(t) },
+      h("div", { class: "poster" + (t.poster ? "" : " blank") }, posterImg(t) || t.title),
+      h("b", { title: t.title }, t.title),
+      h("span", {}, lastOf(t) ? "Watched " + when(lastOf(t))
+        : grey ? (verdict(t.id) === "nope" ? "Hidden" : "Watched")
+        : [t.year, t.rating || "NR", length(t)].filter(Boolean).join(" · "))),
+    grey ? null : tag(t),
+    // Titles from the Prime history are already watched; everything else gets a one-click mark.
+    t.last ? null : h("button", { class: "check" + (marked ? " on" : ""), type: "button",
+      title: marked ? "Unmark" : "Mark as watched", "aria-label": (marked ? "Unmark " : "Mark as watched: ") + t.title,
+      onclick: () => marked ? mark(t.id, null) : askWatched(t) }, "✓"));
+}
+
+/* One sideways row: the fresh titles, then everything already watched, greyed.
+   Tiles are drawn a chunk at a time as the row scrolls. */
+function shelf(name, fresh, grey, tip) {
+  const items = [...fresh, ...grey];
+  const st = rowState[name] || (rowState[name] = { n: CHUNK, left: 0 });
+  const row = h("div", { class: "tiles" });
+  let drawn = 0;
+  const grow = () => {
+    const upto = Math.min(items.length, st.n);
+    if (drawn < upto) { row.append(...items.slice(drawn, upto).map(tile)); drawn = upto; }
+  };
+  grow();
+  row.addEventListener("scroll", () => {
+    st.left = row.scrollLeft;
+    if (drawn < items.length && row.scrollLeft + row.clientWidth > row.scrollWidth - 900) { st.n = drawn + CHUNK; grow(); }
+  }, { passive: true });
+  const step = (dir) => row.scrollBy({ left: dir * row.clientWidth * 0.85, behavior: "smooth" });
+  const el = h("section", { class: "shelf" },
+    h("header", {}, h("h2", { title: tip }, name, h("small", {}, fresh.length)), h("div", { class: "spacer" }),
+      h("button", { class: "arrow", type: "button", "aria-label": "Scroll left", onclick: () => step(-1) }, "‹"),
+      h("button", { class: "arrow", type: "button", "aria-label": "Scroll right", onclick: () => step(1) }, "›")),
+    row);
+  requestAnimationFrame(() => {
+    row.scrollLeft = st.left;
+    el.classList.toggle("fits", drawn >= items.length && row.scrollWidth <= row.clientWidth + 2);
+  });
+  return el;
+}
+
+/* Split a row's candidates into fresh and greyed; "Not for me" titles vanish unless asked for. */
+function split(candidates, watched) {
+  const fresh = candidates.filter((t) => !feedback[t.id]);
+  const marked = candidates.filter((t) => feedback[t.id] && (verdict(t.id) !== "nope" || showHidden));
+  // Greyed order: marks with no date first, then everything dated, most recently watched first.
+  const dated = [...marked.filter(lastOf), ...watched].sort((a, b) => lastOf(b).localeCompare(lastOf(a)));
+  return [fresh, [...marked.filter((t) => !lastOf(t)), ...dated]];
+}
+function foot(rows) {
+  if (DATA.fresh) return h("div", { class: "count" }, "No picks yet. ", h("a", { href: "#import" }, "Import a watch history"), ", then run scripts/recommend.py.");
+  if (!rows.length) return h("div", { class: "count" }, "Nothing matches. Loosen a filter.");
+  if (!Object.keys(feedback).some((id) => verdict(id) === "nope")) return null;
+  return h("div", { class: "foot" }, h("button", { class: "btn", type: "button",
+    onclick: () => { showHidden = !showHidden; route(false); } }, showHidden ? "Hide the ones marked not for me" : "Show the ones marked not for me"));
+}
+
+/* What the subscription includes leads a row; what costs extra follows, in the same order as before. */
+/* Included titles lead a row, then the ones on an add-on channel, then the ones to rent or buy. */
+const tier = (t) => shownServices(t).length ? 0 : channelsOn && channelWays(t).length && !(paid && payServices(t).some((c) => t.extra[c].rent != null)) ? 1 : 2;
+const includedFirst = (list) => [0, 1, 2].flatMap((n) => list.filter((t) => tier(t) === n));
+
+/* picks: one row per style */
+function picksView() {
+  const seen = DATA.watched.filter(matches);
+  const rows = DATA.styles.map((s) => {
+    const [fresh, grey] = split(includedFirst(s.picks.filter((t) => matches(t) && available(t))), seen.filter((t) => t.style === s.id));
+    return fresh.length ? shelf(s.name, fresh, grey, s.read) : null;
+  }).filter(Boolean);
+  put(rows, foot(rows));
+}
+
+/* heap: one row per genre */
+const SORTS = {
+  match: (a, b) => b.score - a.score,
+  new: (a, b) => (b.released || String(b.year || 0)).localeCompare(a.released || String(a.year || 0)),
+  old: (a, b) => (a.released || String(a.year || 9999)).localeCompare(b.released || String(b.year || 9999)),
+  imdb: (a, b) => (b.imdb || 0) - (a.imdb || 0),
+};
+function heapView() {
+  const list = includedFirst(DATA.heap.filter((t) => matches(t) && available(t)).sort(SORTS[filt.sort]));
+  const seen = DATA.watched.filter(matches);
+  const rows = Object.entries(DATA.genre_names).filter(([g]) => g !== "eur")
+    .map(([g, name]) => [name, ...split(list.filter((t) => t.genres.includes(g)), seen.filter((t) => t.genres.includes(g)))])
+    .filter(([, fresh]) => fresh.length)
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([name, fresh, grey]) => shelf(name, fresh, grey));
+  put(rows, foot(rows));
+}
+
+/* One tooltip for every chart mark: the same details on hover and on keyboard focus. */
+const tip = h("div", { id: "tip", hidden: true, role: "status" });
+document.body.append(tip);
+const hideTip = () => { tip.hidden = true; };
+function tipOn(el, build) {
+  const show = () => {
+    tip.replaceChildren(...build().flat().filter(Boolean));
+    tip.hidden = false;
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, th = tip.offsetHeight;
+    const y = r.top - th - 8;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+    tip.style.top = (y < 8 ? r.bottom + 8 : y) + "px";
+  };
+  for (const ev of ["pointerenter", "focus"]) el.addEventListener(ev, show);
+  for (const ev of ["pointerleave", "blur"]) el.addEventListener(ev, hideTip);
+  return el;
+}
+addEventListener("scroll", hideTip, { passive: true });
+
+/* Columns over time or over ordered groups. items: [{ label, name, values: [n per series] }];
+   series: [{ name, cls }]. The tallest column carries its value; the axis and the tooltip carry the rest. */
+function columns(items, series, small) {
+  const totals = items.map((it) => it.values.reduce((a, b) => a + b, 0));
+  const max = Math.max(1, ...totals);
+  const mag = 10 ** Math.floor(Math.log10(max / 4 || 1));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((v) => max / v <= 4) || mag * 10);
+  const top = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top; v += step) ticks.push(v);
+  const peak = totals.indexOf(max);
+  return h("div", { class: "cols" + (small ? " small" : "") },
+    h("div", { class: "ticks", "aria-hidden": "true" }, h("span", { class: "size" }, num(top)),
+      ticks.map((v) => h("span", { style: `bottom:${v / top * 100}%` }, num(v)))),
+    h("div", { class: "plot" },
+      ticks.slice(1).map((v) => h("hr", { style: `bottom:${v / top * 100}%` })),
+      items.map((it, i) => {
+        const parts = it.values.map((v, k) => [v, series[k]]).filter(([v]) => v > 0);
+        return tipOn(h("button", { class: "col", type: "button",
+          "aria-label": `${it.name}: ` + it.values.map((v, k) => `${num(v)} ${series[k].name}`).join(", ") },
+          parts.map(([v, sr], k) => h("i", { class: (sr.cls || "") + (k === parts.length - 1 ? " end" : ""), style: `height:${v / top * 100}%` })),
+          i === peak && totals[i] ? h("em", {}, num(totals[i])) : null),
+        () => [h("b", {}, series.length > 1 ? it.name : `${num(totals[i])} ${series[0].name}`),
+          series.length > 1 ? it.values.map((v, k) => h("div", {}, h("i", { class: series[k].cls || "" }), h("b", {}, num(v)), series[k].name))
+            : h("div", {}, it.name),
+          series.length > 1 ? h("div", {}, h("b", {}, num(totals[i])), "in all") : null]);
+      })),
+    h("div", { class: "xs", "aria-hidden": "true" }, items.map((it) => h("span", {}, it.label))));
+}
+/* Ranked bars. rows: [{ name, value, poster, more }]; `unit` names what the value counts. */
+function ranked(rows, unit) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return h("div", { class: "rank" }, rows.map((r) => tipOn(
+    h("div", { class: "row", tabindex: "0" },
+      h("div", { class: "name" }, r.poster !== undefined ? (r.poster ? h("img", { src: r.poster, alt: "", loading: "lazy" }) : h("img", { alt: "" })) : null,
+        h("span", {}, r.name)),
+      h("div", { class: "track" }, h("i", { style: `width:${r.value / max * 100}%` })),
+      h("div", { class: "val" }, num(r.value))),
+    () => [h("b", {}, plural(r.value, unit)), h("div", {}, r.name), r.more ? h("div", {}, r.more) : null])));
+}
+function table(heads, rows) {
+  const cell = (tag) => (v, i) => h(tag, { class: typeof (rows[0] || [])[i] === "number" ? "num" : "" }, typeof v === "number" ? num(v) : v);
+  return h("table", { class: "tbl" }, h("thead", {}, h("tr", {}, heads.map(cell("th")))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, r.map(cell("td"))))));
+}
+const card = (title, sub, body, wide) => h("section", { class: "card" + (wide ? " wide" : "") }, h("h3", {}, title), h("p", { class: "sub" }, sub), body);
+const kpi = (label, value, sub, text) => h("div", { class: "kpi" }, h("small", {}, label), h("b", { class: text ? "text" : "", title: text ? value : null }, value), sub ? h("span", {}, sub) : null);
+
+/* import: what is on file for each service, and where to bring it up to date */
+let sources = null, said = {}, polling = null, scripts = {};
+async function loadSources() {
+  try {
+    const r = await fetch("/api/history");
+    if (!r.ok) throw 0;
+    sources = await r.json();
+  } catch { sources = { providers: [], job: { state: "error", message: "The server is not answering. Start serve.py." } }; }
+}
+/* While the rebuild runs, keep asking; when it ends, load the new picks and stats. */
+function watchJob() {
+  clearTimeout(polling);
+  if (!sources || sources.job.state !== "running") return;
+  polling = setTimeout(async () => {
+    await loadSources();
+    if (sources.job.state !== "running") {
+      STATS = null;
+      try { DATA = await (await fetch("data/recs.json")).json(); } catch {}
+    }
+    if (where() === "import") route(false);
+    watchJob();
+  }, 1500);
+}
+async function sendHistory(p, file) {
+  said[p.code] = { text: "Reading " + file.name + "…" };
+  route(false);
+  try {
+    const r = await fetch("/api/history?provider=" + encodeURIComponent(p.code) + "&name=" + encodeURIComponent(file.name),
+      { method: "POST", body: file });
+    const got = await r.json();
+    if (!r.ok) throw new Error(got.error || "That file could not be read.");
+    sources = got;
+    const a = got.added;
+    const span = when(a.first) === when(a.last) ? when(a.first) : when(a.first) + " to " + when(a.last);
+    said[p.code] = { text: a.new_rows ? `Added ${plural(a.new_rows, "play")} across ${plural(a.titles, "title")}, ${span}.`
+      : `Nothing new: ${a.rows === 1 ? "that play was" : "all " + a.rows + " plays were"} already here.` };
+  } catch (e) { said[p.code] = { text: e.message, bad: true }; }
+  route(false);
+  watchJob();
+}
+const fileInput = (p) => h("input", { type: "file", accept: ".csv,.tsv,.txt,.json,.zip,.pdf",
+  onchange: (e) => { if (e.target.files[0]) sendHistory(p, e.target.files[0]); } });
+const uploadButton = (p, primary) => h("label", { class: "btn" + (primary ? " primary" : "") }, "Upload", fileInput(p));
+const saidLine = (p) => said[p.code] ? h("p", { class: "said" + (said[p.code].bad ? " bad" : "") }, said[p.code].text) : null;
+/* A file dropped on `el` is that service's export. */
+function droppable(el, p) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
+  el.addEventListener("drop", (e) => {
+    e.preventDefault(); el.classList.remove("over");
+    if (e.dataTransfer.files[0]) sendHistory(p, e.dataTransfer.files[0]);
+  });
+  return el;
+}
+/* A file dropped beside a target must not replace the page. */
+for (const ev of ["dragover", "drop"]) addEventListener(ev, (e) => { if (where() === "import") e.preventDefault(); });
+
+const months = (a, b) => when(a) === when(b) ? when(a) : `${when(a)} to ${when(b)}`;
+const change = (c) => c.added == null ? "no earlier count" : `+${num(c.added)} added · ${num(c.retired)} removed`;
+/* What the Import page says about one service, each a [figure, line under it, second line] or null:
+   the watch history on file, its last import, the catalog, and the last catalog check. */
+function importFacts(p) {
+  const last = (p.updates || []).reduce((a, u) => !a || u.date >= a.date ? u : a, null);
+  const lib = p.catalog.find((c) => !c.store && !c.channels), store = p.catalog.find((c) => c.store), chan = p.catalog.find((c) => c.channels);
+  return {
+    watched: p.titles ? [plural(p.titles, "title"), `${plural(p.rows, "play")} · ${months(p.first, p.last)}`] : null,
+    imported: p.uploaded ? [day(p.uploaded), last ? `+${plural(last.new_rows, "play")} · ${last.file}` : ""] : null,
+    catalog: lib ? [plural(lib.titles, "title"), store ? `${num(store.titles)} to rent or buy` : "",
+      chan ? `${num(chan.titles)} on ${plural(chan.count, "channel")}` : ""] : null,
+    checked: lib ? [day(lib.at.slice(0, 10)), change(lib),
+      store ? "Store " + (store.at.slice(0, 10) === lib.at.slice(0, 10) ? "" : day(store.at.slice(0, 10)) + " ")
+        + (store.added == null ? "no earlier count" : `+${num(store.added)} added · ${num(store.retired)} removed`) : ""] : null,
+  };
+}
+/* How long the quickest export takes, in a few words. */
+const exportTime = (p) => p.methods[0] && p.methods[0].time ? p.methods[0].time.split(/[,;]/)[0] : "";
+function sourceRow(p) {
+  const f = importFacts(p);
+  const cell = (label, v, none) => h("div", { "data-l": label },
+    v ? [h("b", { title: v[0] }, v[0]), v[1] ? h("small", { title: v[1] }, v[1]) : null, v[2] ? h("small", { title: v[2] }, v[2]) : null]
+      : h("b", { class: "none" }, none));
+  return droppable(h("div", { class: "improw" + (p.titles ? " has" : "") },
+    h("a", { class: "svc", href: "#import/" + p.code }, h("b", {}, p.name), h("small", {}, exportTime(p) ? "Export: " + exportTime(p).toLowerCase() : "")),
+    cell("Watch history", f.watched, "None yet"),
+    cell("Last import", f.imported, "Never"),
+    cell("Catalog", f.catalog, "Not downloaded"),
+    cell("Last check", f.checked, "Never"),
+    h("div", { class: "acts" }, uploadButton(p, !p.titles), h("a", { class: "btn", href: "#import/" + p.code }, "Steps")),
+    saidLine(p)), p);
+}
+/* The whole household at a glance, above the list of services. */
+function importTotals(ps) {
+  const have = ps.filter((p) => p.titles), runs = ps.flatMap((p) => p.catalog);
+  const newest = have.reduce((a, p) => !a || (p.uploaded || "") > (a.uploaded || "") ? p : a, null);
+  const lastDay = runs.map((c) => c.at.slice(0, 10)).sort().pop();
+  const that = runs.filter((c) => c.at.slice(0, 10) === lastDay), counted = that.filter((c) => c.added != null);
+  const sum = (k) => counted.reduce((n, c) => n + c[k], 0);
+  return h("div", { class: "kpis" },
+    kpi("Watch histories", `${have.length} of ${ps.length}`, "services imported", true),
+    kpi("On file", plural(have.reduce((n, p) => n + p.rows, 0), "play"),
+      have.length ? months(have.map((p) => p.first).sort()[0], have.map((p) => p.last).sort().pop()) : "Nothing yet", true),
+    kpi("Last import", newest && newest.uploaded ? day(newest.uploaded) : "Never", newest ? (importFacts(newest).imported || [])[1] : null, true),
+    kpi("Last catalog check", lastDay ? day(lastDay) : "Never", lastDay
+      ? `${num(that.length)} ${that.length === 1 ? "library" : "libraries"}` + (counted.length ? ` · +${num(sum("added"))} added · ${num(sum("retired"))} removed` : "") : "Run scripts/refresh.py", true));
+}
+function importList(ps) {
+  const order = [...ps].sort((a, b) => !!b.titles - !!a.titles);
+  return h("div", { class: "page imp" },
+    jobLine(),
+    importTotals(ps),
+    h("div", { class: "implist" },
+      h("div", { class: "improw head" }, ["Service", "Watch history", "Last import", "Catalog", "Last check", ""].map((t) => h("div", {}, t))),
+      order.map(sourceRow)),
+    h("p", { class: "count" }, "Drop an export file on a service to import it."));
+}
+function jobLine() {
+  const job = sources.job, res = job.result;
+  if (job.state === "running") return h("div", { class: "job" }, "Updating the picks… " + (job.message || ""));
+  if (job.state === "error") return h("div", { class: "job" }, "Could not update: " + job.message);
+  if (job.state === "done" && res) return h("div", { class: "job" },
+    `Up to date: ${res.watched} watched titles, ${res.matched} recognised.` +
+    (res.unmatched && res.unmatched.length ? ` Not recognised: ${res.unmatched.slice(0, 12).join(", ")}${res.unmatched.length > 12 ? "…" : ""}.` : ""));
+  return null;
+}
+/* `code` words in a step are keys to press or text to type. */
+const rich = (text) => String(text).split(/`([^`]+)`/).map((part, i) => i % 2 ? h("kbd", {}, part) : part);
+function stepItem(st) {
+  const text = st.script ? scripts[st.script] : null;
+  const copy = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; } catch { copy.textContent = "Select the script below and copy it"; }
+  } }, "Copy the script");
+  return h("li", {}, h("b", {}, rich(st.do)), st.more ? h("p", {}, rich(st.more)) : null,
+    (st.link || text) ? h("div", { class: "acts" }, text ? copy : null,
+      st.link ? h("a", { class: "btn", href: st.link.url, target: "_blank", rel: "noopener" }, st.link.label) : null) : null,
+    text ? h("pre", { class: "code", tabindex: "0", "aria-label": "The export script" }, text) : null);
+}
+const methodCard = (m) => h("section", { class: "card method" },
+  h("h2", {}, m.name),
+  h("div", { class: "chips" }, m.time ? h("span", { class: "chip" }, m.time) : null,
+    m.checked ? h("span", { class: "chip" + (m.ok ? " ok" : "") }, m.checked) : null),
+  m.intro ? h("p", {}, rich(m.intro)) : null,
+  h("ol", { class: "steps" }, m.steps.map(stepItem)),
+  m.get ? h("p", { class: "gets" }, rich(m.get)) : null);
+function onFile(p) {
+  const f = importFacts(p), tile = (label, v, none) => kpi(label, v ? v[0] : none, v ? [v[1], v[2]].filter(Boolean).join(" · ") : null, true);
+  const top = [
+    h("div", { class: "kpis" }, tile("Watch history", f.watched, "None yet"), tile("Last import", f.imported, "Never"),
+      tile("Catalog", f.catalog, "Not downloaded"), tile("Last check", f.checked, "Never")),
+    droppable(h("label", { class: "dropzone" }, h("b", {}, "Drop the export here"), h("span", {}, "or click to choose a file · " + p.file), fileInput(p)), p),
+    saidLine(p)];
+  if (!p.titles) return top;
+  const years = Object.entries(p.years).map(([y, n]) => ({ label: Object.keys(p.years).length > 12 ? "’" + y.slice(2) : y, name: y, values: [n] }));
+  return [...top,
+    h("div", { class: "cards" },
+      card("Most played", "Plays per title on " + p.name, ranked(p.top.map((t) => ({ name: t.title, value: t.plays, more: t.type === "tv" ? "Series" : "Film" })), "play")),
+      card("Plays a year", "Everything played on " + p.name, columns(years, [{ name: "plays" }], true)),
+      card("Imports", "Each file brought in",
+        table(["Date", "File", "Plays in file", "New"], p.updates.map((u) => [day(u.date), u.file, u.rows, u.new_rows])), true))];
+}
+async function importView() {
+  if (!sources) { put(h("p", { class: "count" }, "Loading…")); await loadSources(); watchJob(); }
+  const code = location.hash.startsWith("#import/") ? location.hash.slice(8) : null;
+  const p = code && sources.providers.find((x) => x.code === code);
+  if (p) {
+    for (const st of p.methods.flatMap((m) => m.steps)) {
+      if (st.script && !(st.script in scripts)) {
+        try { scripts[st.script] = await (await fetch(st.script)).text(); } catch { scripts[st.script] = ""; }
+      }
+    }
+  }
+  if (where() !== "import" || code !== (location.hash.startsWith("#import/") ? location.hash.slice(8) : null)) return;
+  if (!p) return put(importList(sources.providers));
+  put(h("div", { class: "page narrow" },
+    h("a", { class: "back", href: "#import" }, "‹ Import"),
+    h("h1", {}, "Import from " + p.name),
+    h("p", { class: "lede" }, p.summary),
+    jobLine(),
+    onFile(p),
+    p.methods.map(methodCard),
+    p.trouble && p.trouble.length ? h("section", { class: "card method" }, h("h2", {}, "If it goes wrong"),
+      h("dl", { class: "trouble" }, p.trouble.flatMap(([q, a]) => [h("dt", {}, rich(q)), h("dd", {}, rich(a))]))) : null));
+}
+
+/* stats: a look back over any stretch of time, all of it by default. The counting is web/stats.js. */
+let STATS = null, PREP = null, rangeKey = "", rangeFrom = "", rangeTo = "", statsPage = null;
+/* The day the page counts back from: today, or the fixed day a demo household was built for. */
+const today = () => (STATS && STATS.today) || iso(new Date());
+const hnum = (mins) => { const v = mins / 60; return v < 10 ? String(Math.round(v * 10) / 10) : num(v); };
+const pct = (x) => Math.round(x * 100) + "%";
+const genreName = (g) => (DATA.genre_names || {})[g] || g;
+const art = (src) => src ? h("img", { src, alt: "", loading: "lazy" }) : h("span", { class: "noart" });
+const panel = (cls, title, ...kids) => h("section", { class: "panel " + cls }, title ? h("h3", {}, title) : null, ...kids);
+function setRange(key, from, to) {
+  rangeKey = key; rangeFrom = from || ""; rangeTo = to || "";
+  writeFilters();
+  route(false);
+}
+const currentRange = () => Tally.range(rangeKey, today(), PREP.first, PREP.last, rangeFrom, rangeTo);
+
+/* The period: quick ranges, any single year, or any two days. Kept in place between redraws so a
+   date being typed keeps its cursor. */
+function rangeBar() {
+  const years = [];
+  for (let y = +today().slice(0, 4); PREP.first && y >= +PREP.first.slice(0, 4); y--) years.push(String(y));
+  const date = (label, isFrom) => h("label", { class: "date" }, h("span", {}, label),
+    h("input", { type: "date", min: PREP.first || "", max: today(), "data-end": isFrom ? "from" : "to",
+      onchange: (e) => {
+        const R = currentRange(), v = e.target.value;
+        if (Tally.isDay(v)) setRange("custom", isFrom ? v : R.from, isFrom ? R.to : v);
+      } }));
+  return h("div", { class: "range", role: "group", "aria-label": "Time period" },
+    h("div", { class: "chips" },
+      Tally.PRESETS.map(([k, label]) => h("button", { type: "button", class: "chip", "data-key": k, onclick: () => setRange(k) }, label)),
+      h("select", { class: "pill", "aria-label": "A single year", onchange: (e) => setRange(e.target.value) },
+        h("option", { value: "" }, "Year"), years.map((y) => h("option", { value: y }, y)))),
+    h("div", { class: "dates" }, date("From", true), date("to", false)));
+}
+function syncRange(el, R) {
+  const year = /^\d{4}$/.test(rangeKey);
+  for (const b of el.querySelectorAll(".chip")) {
+    const on = b.dataset.key === rangeKey;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+  const pick = el.querySelector("select");
+  pick.value = year ? rangeKey : "";
+  pick.classList.toggle("on", year);
+  for (const input of el.querySelectorAll("input")) {
+    const v = input.dataset.end === "from" ? R.from : R.to;
+    if (document.activeElement !== input || !Tally.isDay(input.value)) input.value = v;
+  }
+}
+
+/* Hours for each column of time; with few enough columns, each also shows what led it. */
+function timeline(c) {
+  const withArt = c.time.length <= 16 && c.unit !== "day";
+  const max = Math.max(1, ...c.time.map((b) => b.tv + b.film));
+  const peak = c.time.findIndex((b) => b.tv + b.film === max);
+  return h("div", { class: "tl" + (withArt ? " art" : "") }, c.time.map((b, i) => {
+    const m = b.tv + b.film, lean = b.genre && b.genre.lift >= 1.3 ? b.genre : null;
+    return tipOn(h("button", { class: "tick", type: "button",
+      "aria-label": `${b.name}: ${Tally.hours(m)}` + (b.top ? `, mostly ${b.top.title}` : "") },
+      h("div", { class: "barbox" }, i === peak ? h("em", {}, hnum(m)) : null, h("i", { style: `height:calc((100% - 18px) * ${m / max})` })),
+      h("span", { class: "when" }, b.label),
+      withArt ? [b.top ? art(b.top.poster) : h("span", { class: "noart none" }), h("span", { class: "t" }, b.top ? b.top.title : ""),
+        h("span", { class: "g" }, lean ? genreName(lean.g) : "")] : null),
+    () => [h("b", {}, `${b.name}: ${Tally.hours(m)}`),
+      m ? h("div", {}, `${Tally.hours(b.tv)} TV, ${Tally.hours(b.film)} films, ${plural(b.plays, "play")}`) : null,
+      b.top ? h("div", {}, `Mostly ${b.top.title} (${Tally.hours(b.top.mins)})`) : null,
+      lean ? h("div", {}, `${genreName(lean.g)} at ${lean.lift.toFixed(1)}× its usual share`) : null]);
+  }));
+}
+
+/* Every day as a calendar (up to about a year), or every month of every year. One hue, light to dark. */
+function heat(c) {
+  const H = c.heat, level = (m) => m ? "l" + Math.max(1, Math.ceil(m / H.max * 4)) : "";
+  const key = h("div", { class: "heatkey", "aria-hidden": "true" }, "Less", h("i", {}), [1, 2, 3, 4].map((n) => h("i", { class: "l" + n })), "More");
+  if (H.kind === "months") {
+    return [h("div", { class: "heat months" }, h("span", {}), Tally.MONTHS.map((m) => h("span", { class: "hd" }, m[0])),
+      H.years.flatMap((y) => [h("span", { class: "yr" }, y), ...Tally.MONTHS.map((name, i) => {
+        const m = H.cells[`${y}-${String(i + 1).padStart(2, "0")}`] || 0;
+        return tipOn(h("button", { type: "button", class: level(m), "aria-label": `${name} ${y}: ${Tally.hours(m)}` }), () => [h("b", {}, Tally.hours(m)), h("div", {}, `${name} ${y}`)]);
+      })])), key];
+  }
+  const size = H.weeks.length <= 8 ? 28 : H.weeks.length <= 20 ? 20 : 14;
+  return [h("div", { class: "heat days", style: `grid-template-columns:auto repeat(${H.weeks.length}, minmax(0, ${size}px))` },
+    ["", "M", "", "W", "", "F", "", ""].map((d) => h("span", { class: "yr" }, d)),
+    H.weeks.flatMap((week, w) => {
+      const first = week.find((d) => d && (d.d.slice(8) <= "07")), named = week.find(Boolean);
+      const label = !w && named ? Tally.MONTHS[+named.d.slice(5, 7) - 1] : first && week.some((d) => d && d.d.slice(8) === "01") ? Tally.MONTHS[+first.d.slice(5, 7) - 1] : "";
+      return [h("span", { class: "hd" }, label), ...week.map((d) => d
+        ? tipOn(h("button", { type: "button", class: level(d.mins), "aria-label": `${day(d.d)}: ${Tally.hours(d.mins)}` }),
+          () => [h("b", {}, d.mins ? Tally.hours(d.mins) : "Nothing"), h("div", {}, day(d.d) + (d.plays ? `, ${plural(d.plays, "play")}` : ""))])
+        : h("span", {}))];
+    })), key];
+}
+
+function statsBody(R) {
+  const c = Tally.compute(PREP, R.from, R.to), t = c.totals;
+  if (!c.rows.length) return [h("p", { class: "count" }, "Nothing was played in " + R.name + ".")];
+  const hoursAll = t.mins / 60;
+  const same = [
+    t.mins >= 2880 ? `${hoursAll < 240 ? Math.round(hoursAll / 2.4) / 10 : num(hoursAll / 24)} days back to back` : null,
+    hoursAll >= 1040 ? `a full-time job for ${Math.round(hoursAll / 208) / 10} years` : null,
+    `${hnum(t.perActiveDay)} hours on a day with a play`].filter(Boolean);
+  const named = rangeKey === "custom" ? Tally.fmtSpan(R.from, R.to) : R.name[0].toUpperCase() + R.name.slice(1) + " · " + Tally.fmtSpan(R.from, R.to);
+  const facts = [[num(t.plays), "plays"], [num(t.titles), "titles"], [hnum(t.perWeek), "hours a week"], [num(t.activeDays), "days with a play"],
+    [pct(c.rows.filter((r) => r.t.type === "tv").reduce((a, r) => a + r.mins, 0) / t.mins), "TV"]];
+
+  const hero = panel("bold hero", null,
+    h("div", { class: "words" }, h("small", {}, named),
+      h("div", { class: "huge" }, h("b", {}, hnum(t.mins)), hoursAll === 1 ? "hour" : "hours"),
+      h("p", {}, same.join(" · ")),
+      h("div", { class: "facts" }, facts.map(([v, label]) => h("span", {}, h("b", {}, v), " " + label)))),
+    h("div", { class: "wall", "aria-hidden": "true" }, c.rows.filter((r) => r.t.poster).slice(0, 9).map((r, i, all) =>
+      h("img", { src: r.t.poster, alt: "", style: `--i:${i - (all.length - 1) / 2}` }))));
+
+  const top5 = panel("top5", "Top 5", h("ol", {}, c.rows.slice(0, 5).map((r, i) => h("li", { class: i ? "" : "first" },
+    h("i", {}, i + 1), art(r.t.poster),
+    h("div", {}, h("b", { title: r.t.title }, r.t.title), h("span", {}, `${Tally.hours(r.mins)} · ${plural(r.n, r.t.type === "tv" ? "episode" : "play")}`))))));
+
+  const style = panel("bold style", "Watching style", h("div", { class: "name" }, c.style.name), h("p", {}, c.style.line),
+    h("div", { class: "meters" }, c.style.scores.filter((s) => s.id !== c.style.id).slice(0, 4).map((s) => h("div", {}, h("b", {}, pct(s.value)), h("span", {}, s.label)))));
+
+  const unitName = { day: "day", week: "week", month: "month", year: "year" }[c.unit];
+  const withArt = c.time.length <= 16 && c.unit !== "day";
+  const over = panel("", `Hours by ${unitName}`, withArt ? h("p", { class: "sub" }, `What led each ${unitName}, and the genre it leaned to`) : null, timeline(c));
+
+  const recs = c.records.filter((r) => r.id !== "most");
+  const records = recs.length ? panel("", "Records", h("div", { class: "recs" }, recs.map((r) => h("div", { class: "rec", title: r.line },
+    art(r.poster), h("div", {}, h("small", {}, r.label), h("b", {}, r.big), r.title ? h("strong", {}, r.title) : null, h("span", {}, r.line)))))) : null;
+
+  const g0 = c.genres[0];
+  const genres = g0 ? panel("bold genres", "Top genres", h("ol", {}, c.genres.slice(0, 5).map((g, i) => h("li", {},
+    h("i", {}, i + 1), h("b", {}, genreName(g.g)), h("span", {}, pct(g.share)), h("u", { style: `width:${g.share / g0.share * 100}%` })))),
+    h("p", {}, "Share of the hours. A title counts in each of its genres.")) : null;
+
+  const when = panel("heatp", c.heat.kind === "months" ? "Month by month" : "Day by day", heat(c));
+
+  /* the smaller panels */
+  const small = [];
+  if (t.span >= 730) {
+    const big = c.seasons.reduce((a, s) => (s.mins > a.mins ? s : a));
+    const long = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    small.push(panel("bold season", "Time of year", h("div", { class: "name" }, long[c.seasons.indexOf(big)]),
+      h("p", {}, `${pct(big.mins / t.mins)} of the hours land in ${long[c.seasons.indexOf(big)]}.`),
+      h("div", { class: "mini" }, c.seasons.map((s) => tipOn(h("button", { type: "button", "aria-label": `${s.name}: ${Tally.hours(s.mins)}` },
+        h("i", { style: `height:${s.mins / big.mins * 100}%` }), h("span", {}, s.name[0])), () => [h("b", {}, Tally.hours(s.mins)), h("div", {}, s.name)])))));
+  }
+  if (c.again.length) {
+    small.push(panel("", "Seen again", h("p", { class: "sub" }, `${plural(t.again, "play")} of something already watched: ${pct(t.again / t.plays)} of plays`),
+      ranked(c.again.slice(0, 7).map((a) => ({ name: a.title, value: a.n, poster: a.poster,
+        more: a.type === "tv" ? `${plural(a.episodes, "episode")} watched again` + (a.top ? `, most often ${a.top}` : "") : `Film, seen ${plural(a.times, "time")} in all` })), "repeat play")));
+  }
+  if (c.faces.length) {
+    small.push(panel("", "Familiar faces", h("p", { class: "sub" }, "Cast who turn up in the most different titles"),
+      ranked(c.faces.slice(0, 7).map((f) => ({ name: f.name, value: f.titles, more: f.in.slice(0, 5).join(", ") + (f.in.length > 5 ? "…" : "") })), "title")));
+  }
+  if (t.series >= 5) {
+    small.push(panel("", "How far a series gets", h("p", { class: "sub" }, `${Tally.count(t.series, "series", "series")}, by episodes played`),
+      columns(c.depth.map((d) => ({ label: d.label, name: `${d.label} ${d.label === "1" ? "episode" : "episodes"}`, values: [d.series] })), [{ name: "series" }], true)));
+  }
+  const who = c.audience.filter((a) => a.mins);
+  if (who.length > 1) {
+    small.push(panel("", "Who it was for", h("p", { class: "sub" }, "Hours by age rating"),
+      ranked(who.map((a) => ({ name: a.name, value: a.mins / 60, more: pct(a.mins / t.mins) + " of the hours" })), "hour")));
+  }
+  if (c.decades.length > 1) {
+    small.push(panel("", "Vintage", h("p", { class: "sub" }, c.age == null ? "Hours by release decade" : c.age ? `Half the plays were of something ${plural(c.age, "year")} old or newer` : "Half the plays were of something new that year"),
+      columns(c.decades.map((d) => ({ label: "’" + String(d.decade).slice(2), name: `Released in the ${d.decade}s (${plural(d.titles, "title")})`, values: [d.mins / 60] })), [{ name: "hours" }], true)));
+  }
+  const back = Tally.onThisDay(PREP, today(), R.from, R.to);
+  if (back.length) {
+    small.push(panel("otd", `${Tally.MONTHS[+today().slice(5, 7) - 1]} ${+today().slice(8)} in other years`, h("div", { class: "years" }, back.slice(0, 8).map((y) => h("div", {},
+      h("small", {}, y.year), y.items.slice(0, 3).map((it) => tipOn(h("button", { type: "button", "aria-label": `${y.year}: ${it.title}` }, it.poster ? art(it.poster) : h("span", { class: "noart" }, it.title)),
+        () => [h("b", {}, it.title), h("div", {}, `${y.year}` + (it.n > 1 ? `, ${plural(it.n, "play")}` : ""))])))))));
+  }
+
+  const note = h("p", { class: "note" },
+    "Hours are the listed running time of what was played, not minutes watched. ",
+    t.estimated ? `${plural(t.estimated, "title")} with no listed length ${t.estimated === 1 ? "counts" : "count"} as ${PREP.typical.tv} minutes an episode or ${PREP.typical.movie} a film. ` : "",
+    "Days are UTC, so a late evening can land on the next day. ", h("a", { href: "#import" }, "Import more"));
+
+  return [h("div", { class: "wrapd" }, hero, top5, style, over, records, genres, when), h("div", { class: "cards" }, small), note];
+}
+
+/* Both Stats and Watch History read the plays; true once they are loaded and there are some. */
+async function loadPlays(page) {
+  if (!STATS) {
+    put(h("p", { class: "count" }, "Loading…"));
+    try { STATS = await (await fetch("data/stats.json")).json(); }
+    catch { STATS = null; put(h("p", { class: "count" }, "No watch history on file yet. ", h("a", { href: "#import" }, "Import one"), ", then run scripts/recommend.py.")); return false; }
+    PREP = Tally.prepare(STATS.titles);
+    statsPage = null;
+    if (where() !== page) return false;
+  }
+  if (!PREP.plays) {
+    put(h("div", { class: "page" }, h("p", { class: "lede" }, "No watch history on file yet. ", h("a", { href: "#import" }, "Import one"))));
+    return false;
+  }
+  return true;
+}
+async function statsView() {
+  if (!await loadPlays("stats")) return;
+  if (!statsPage || !statsPage.isConnected) {
+    statsPage = h("div", { class: "page" }, rangeBar(), h("div", { class: "body" }));
+    put(statsPage);
+  }
+  const R = currentRange();
+  syncRange(statsPage.firstChild, R);
+  statsPage.lastChild.replaceChildren(...statsBody(R).flat().filter(Boolean));
+}
+
+/* watch history: everything played, newest first, a month or a week at a time; more loads as the
+   page is scrolled back in time */
+let histUnit = "month", histCodes = [], histSeen = null;
+function setHistory(change) {
+  change();
+  writeFilters();
+  route(false);
+}
+/* A small drawing for a tile, from SVG source. */
+const viz = (svg) => { const s = h("span", { class: "viz", "aria-hidden": "true" }); s.innerHTML = svg; return s; };
+/* A ring that fills as `share` (0 to 1) of the busiest stretch in view, with clock hands inside. */
+function hoursRing(share) {
+  const c = 2 * Math.PI * 18, on = Math.max(0.03, Math.min(1, share)) * c;
+  return viz(`<svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18"/>
+    <circle class="arc" cx="22" cy="22" r="18" stroke-dasharray="${on.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 22 22)"/>
+    <path class="hands" d="M22 13.5V22l5.5 3.2"/></svg>`);
+}
+/* A clock face with a slice as wide as `hours` out of twelve: the stretch of a day spent watching. */
+function dayClock(hours) {
+  const turn = Math.min(hours / 12, 0.9999) * 2 * Math.PI, x = 22 + 18 * Math.sin(turn), y = 22 - 18 * Math.cos(turn);
+  const ticks = [0, 1, 2, 3].map((q) => `<path class="tick" d="M22 5.5v3" transform="rotate(${q * 90} 22 22)"/>`).join("");
+  return viz(`<svg viewBox="0 0 44 44"><circle class="face" cx="22" cy="22" r="18"/>
+    <path class="slice" d="M22 22V4A18 18 0 ${turn > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}Z"/>${ticks}<circle class="pin" cx="22" cy="22" r="2"/></svg>`);
+}
+const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+/* A month's or week's three figures as tiles, each with a drawing that says what it counts:
+   hours watched (a ring that fills against the busiest month or week in view), days watched (the
+   month as a small calendar, a square for each day, lit when something was played and brighter for a
+   longer day; a week as seven bars), and the hours a day (a slice of a clock face): the hours over
+   every day of the month or week, watched or not, and over the days so far for the one still running. */
+function historyTiles(g, peaks) {
+  const week = g.cal.length === 7, lead = week ? 0 : (new Date(g.cal[0].d + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const lit = (m) => !m ? "" : m >= 240 ? "d3" : m >= 120 ? "d2" : "d1", rate = g.mins / g.span;
+  const dayTip = (c) => c.mins ? `${Tally.fmtDay(c.d)}: ${Tally.hours(c.mins)}` : null;
+  const calendar = week
+    ? h("div", { class: "bars" }, g.cal.map((c, i) => h("i", { class: lit(c.mins), title: dayTip(c),
+        style: `--h:${c.mins ? Math.max(18, Math.min(100, Math.round(c.mins / 240 * 100))) : 8}%`, "data-d": DAY_LETTERS[i] })))
+    : h("div", { class: "dots" }, DAY_LETTERS.map((d) => h("em", {}, d)), Array.from({ length: lead }, () => h("i", { class: "no" })),
+        g.cal.map((c) => h("i", { class: lit(c.mins), title: dayTip(c) })));
+  return h("div", { class: "hstats" + (week ? " wk" : "") },
+    h("div", { class: "hstat hrs", title: `${Tally.hours(g.mins)} of running time; the ring is full for the busiest ${week ? "week" : "month"}` },
+      hoursRing(g.mins / peaks.mins), h("b", {}, hnum(g.mins)), h("span", {}, g.mins === 60 ? "hour watched" : "hours watched")),
+    h("div", { class: "hstat dys", title: `Something was played on ${g.days} of ${g.cal.length} days` },
+      calendar, h("b", {}, g.days, h("small", {}, "/" + g.cal.length)), h("span", {}, g.days === 1 ? "day watched" : "days watched")),
+    h("div", { class: "hstat rate", title: `${Tally.hours(g.mins)} over ${g.span === g.cal.length ? "all " + g.span + " days" : "the " + plural(g.span, "day") + " so far"}, watched or not` },
+      dayClock(rate / 60), h("b", {}, hnum(rate)), h("span", {}, "hours a day")));
+}
+function historyTile(it, many) {
+  const span = it.first === it.last ? `${MONTHS[+it.last.slice(5, 7) - 1]} ${+it.last.slice(8)}`
+    : it.first.slice(0, 7) === it.last.slice(0, 7) ? `${MONTHS[+it.first.slice(5, 7) - 1]} ${+it.first.slice(8)} to ${+it.last.slice(8)}`
+    : `${MONTHS[+it.first.slice(5, 7) - 1]} ${+it.first.slice(8)} to ${MONTHS[+it.last.slice(5, 7) - 1]} ${+it.last.slice(8)}`;
+  const again = it.plays.filter((p) => p.again).length;
+  return tipOn(h("button", { class: "htile", type: "button", "aria-label": `${it.title}: ${it.type === "tv" ? plural(it.n, "episode") : "film"}, ${span}` },
+    h("div", { class: "poster" + (it.poster ? "" : " blank") }, it.poster ? h("img", { src: it.poster, alt: "", loading: "lazy" }) : it.title,
+      it.type === "tv" && it.n > 1 ? h("span", { class: "tag" }, "×" + it.n) : null,
+      many ? h("span", { class: "tag svc" }, it.codes.map((c) => (DATA.services || {})[c] || c).join(" · ")) : null),
+    h("b", {}, it.title),
+    h("span", {}, span)),
+  () => [h("b", {}, it.title),
+    h("div", {}, [it.type === "tv" ? plural(it.n, "episode") : it.n > 1 ? plural(it.n, "play") : "Film", Tally.hours(it.mins), again ? `${again} seen before` : null].filter(Boolean).join(" · ")),
+    it.plays.slice(0, 9).map((p) => h("div", {}, h("b", {}, `${MONTHS[+p.d.slice(5, 7) - 1]} ${+p.d.slice(8)}`), p.ep || (it.type === "tv" ? "Episode" : "Film"))),
+    it.plays.length > 9 ? h("div", {}, `and ${it.plays.length - 9} more`) : null]);
+}
+async function historyView() {
+  if (!await loadPlays("history")) return;
+  const codes = [...new Set(PREP.titles.flatMap((t) => t.all.map((p) => p.code)))];
+  const name = (c) => (DATA.services || {})[c] || c;
+  histCodes = histCodes.filter((c) => codes.includes(c));
+  const groups = Tally.history(PREP, histUnit, histCodes, today());
+  const plays = groups.reduce((a, g) => a + g.plays, 0);
+  const list = h("div", { class: "hlist" });
+  const more = h("div", { class: "hmore", "aria-hidden": "true" });
+  // A heavy divider where the year changes, a light one every three months.
+  const QUARTERS = ["January to March", "April to June", "July to September", "October to December"];
+  const years = {};
+  for (const g of groups) {
+    const y = years[g.key.slice(0, 4)] || (years[g.key.slice(0, 4)] = { mins: 0, plays: 0 });
+    y.mins += g.mins; y.plays += g.plays;
+  }
+  const peaks = { mins: Math.max(1, ...groups.map((g) => g.mins)) };
+  let drawn = 0, year = "", quarter = "";
+  const grow = () => {
+    const upto = Math.min(groups.length, drawn + (histUnit === "week" ? 10 : 5));
+    list.append(...groups.slice(drawn, upto).map((g) => {
+      const y = g.key.slice(0, 4), q = y + Math.floor((+g.key.slice(5, 7) - 1) / 3), out = [];
+      if (y !== year) out.push(h("header", { class: "hyear" }, h("h2", {}, y), h("small", {}, `${Tally.hours(years[y].mins)} · ${plural(years[y].plays, "play")}`)));
+      if (q !== quarter) out.push(h("div", { class: "hquarter", role: "heading", "aria-level": "3" }, QUARTERS[+q.slice(4)]));
+      year = y; quarter = q;
+      out.push(h("section", { class: "hgroup" },
+        h("header", {}, h("h4", {}, g.name),
+          historyTiles(g, peaks),
+          h("small", {}, `${plural(g.plays, "play")} · ${plural(g.titles, "title")}`)),
+        h("div", { class: "hgrid" }, g.items.map((it) => historyTile(it, codes.length > 1)))));
+      return h("div", { class: "hsnap" }, out);
+    }));
+    drawn = upto;
+    if (drawn >= groups.length) { more.textContent = groups.length ? "That is where the history starts." : ""; if (histSeen) histSeen.disconnect(); }
+  };
+  if (histSeen) histSeen.disconnect();
+  histSeen = new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting) && drawn < groups.length) grow(); }, { rootMargin: "900px" });
+  const chip = (label, on, click) => h("button", { type: "button", class: "chip" + (on ? " on" : ""), "aria-pressed": String(on), onclick: click }, label);
+  put(h("div", { class: "page" },
+    h("div", { class: "range" },
+      h("div", { class: "seg", role: "group", "aria-label": "Group by" }, [["month", "Months"], ["week", "Weeks"]].map(([v, label]) =>
+        h("button", { type: "button", class: histUnit === v ? "on" : "", "aria-pressed": String(histUnit === v), onclick: () => setHistory(() => { histUnit = v; }) }, label))),
+      h("div", { class: "chips", role: "group", "aria-label": "Services" },
+        chip("All services", !histCodes.length, () => setHistory(() => { histCodes = []; })),
+        codes.map((c) => chip(name(c), histCodes.includes(c), () => setHistory(() => { histCodes = histCodes.includes(c) ? histCodes.filter((x) => x !== c) : [...histCodes, c]; })))),
+      h("div", { class: "dates" }, h("span", { class: "count" }, plays ? `${plural(plays, "play")}, back to ${day(groups[groups.length - 1].items.reduce((a, it) => (it.first < a ? it.first : a), "9999"))}` : "Nothing from these services yet"),
+        h("a", { class: "btn", href: "#import" }, "Import more"))),
+    list, more));
+  grow();
+  histSeen.observe(more);
+}
+
+/* Watch History snaps to the start of each month (the style sheet does it, so a flick on a trackpad
+   or a touch screen lands on a month by itself). A wheel mouse turns a notch at a time, too little to
+   carry the page half-way to the next stop, so left alone it would spring back: a notch steps to the
+   next month instead. Inside a month taller than the window the wheel scrolls as usual, then steps to
+   the month's end and on to the next month; going up it steps to the month's start. */
+const SNAP_TOP = 64;                 // the same as scroll-margin-top in the style sheet
+let notchAt = 0, notchTo = null, wheelAt = 0, notching = false;
+function snapStops() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  return [...document.querySelectorAll(".hsnap")].map((e, i) => (i ? Math.min(max, Math.round(e.getBoundingClientRect().top + scrollY) - SNAP_TOP) : 0));
+}
+addEventListener("wheel", (e) => {
+  if (where() !== "history" || e.ctrlKey || e.metaKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) || document.querySelector("dialog[open]")) return;
+  const now = performance.now(), quiet = now - wheelAt > 150;
+  wheelAt = now;
+  // A notch of a wheel: whole lines, or the 120 a notch that a mouse reports and a trackpad's stream does not start with.
+  const notch = e.deltaMode !== 0 || (Math.abs(e.wheelDeltaY) >= 120 && e.wheelDeltaY % 120 === 0);
+  if (quiet) notching = notch;
+  if (!notch || !notching) { notching = false; notchTo = null; return; }
+  const gliding = notchTo !== null && now - notchAt < 700, from = gliding ? notchTo : scrollY;
+  const to = Tally.wheelStep(snapStops(), from, Math.abs(e.deltaY), e.deltaY > 0, innerHeight);
+  if (to === null) { notchTo = null; return; }
+  e.preventDefault();
+  if (now - notchAt < 90) return;    // one step a notch, however many events it sends
+  notchAt = now; notchTo = to;
+  scrollTo({ top: to, behavior: "smooth" });
+}, { passive: false });
+
+function route(resetScroll = true) {
+  // The upload pages used to live under #history/<service>.
+  if (location.hash.startsWith("#history/")) return location.replace("#import/" + location.hash.slice(9));
+  hideTip();
+  const at = where();
+  document.documentElement.classList.toggle("catch", at === "history");
+  if (at === "stats") statsView(); else if (at === "history") historyView(); else if (at === "import") importView(); else if (at === "heap") heapView(); else picksView();
+  drawBar();
+  if (resetScroll) scrollTo(0, 0);
+}
+addEventListener("hashchange", () => { showHidden = false; rowState = {}; route(); });
+
+(async function init() {
+  // The tab icon is the logo.
+  document.getElementById("icon").href = "data:image/svg+xml," +
+    encodeURIComponent(new XMLSerializer().serializeToString(document.getElementById("logo").content.firstElementChild));
+  applyTheme(currentTheme());
+  try {
+    DATA = await (await fetch("data/recs.json")).json();
+  } catch {
+    // A fresh copy has no picks yet: the pages still open, so a history can be imported.
+    DATA = { styles: [], watched: [], heap: [], genre_names: {}, services: {}, fresh: true };
+  }
+  await loadFeedback();
+  readFilters();
+  route();
+})();
+</script>
+</body>
+</html>

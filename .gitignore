@@ -1,0 +1,12 @@
+# Everything personal or downloaded stays on this machine: the watch history, the picks made from it,
+# the marks, the catalogs, and what the app builds from them.
+/data/
+/web/data/
+
+__pycache__/
+*.pyc
+.DS_Store
+.claude/settings.local.json
+
+# The synthetic demo household, built by scripts/demo.py.
+/demo/
