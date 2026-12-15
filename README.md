@@ -91,6 +91,9 @@ The tests use invented data and no network. `node` lets them also run the Stats 
 - Only the Prime Video export steps have been run end to end. Every method on the Import pages carries
   a label saying how far it was checked.
 - Hours on the Stats page are listed running times of what was played, not minutes watched.
+- A series is marked unfinished by comparing the episodes on file with the episodes in each season,
+  which `scripts/episodes.py` keeps and the weekly refresh tops up. Films are not marked: no
+  service's export says how far a film was played.
 - `AGENTS.md` describes every script and the rules the recommender works by.
 
 ## Licence

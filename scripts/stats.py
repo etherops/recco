@@ -2,9 +2,13 @@
 
     python3 scripts/stats.py        # also run by recommend.py
 
-Reads the plays through history.py and the identified titles in data/history.json.
+Reads the plays through history.py, the identified titles in data/history.json and the
+episode counts in data/episodes.json (scripts/episodes.py).
 Writes web/data/stats.json: {"built", "titles": [{key, title, type, genres, year,
 released, runtime, rating, imdb, cast, poster, plays: {service code: [[day, episode]]}}]}.
+A series also carries "seasons" (how many seasons the catalog lists) and "eps" ({season
+number as text: episodes in it}, specials left out) when they are known; both are left out
+when not.
 The page does the counting (web/stats.js), so it can count any stretch of time.
 """
 import collections
@@ -18,6 +22,7 @@ import history  # noqa: E402
 import paths  # noqa: E402
 
 HISTORY = paths.DATA / "history.json"
+EPISODES = paths.DATA / "episodes.json"
 OUT = paths.WEB_DATA / "stats.json"
 PLACEHOLDERS = {"unknown title name"}  # what Prime's history shows for a title it no longer has a name for
 
@@ -45,9 +50,11 @@ def plays_by_title(rows_by_source):
     return out
 
 
-def build(records, rows_by_source):
-    """One entry per watched title, most played first. `records` are history.json's."""
+def build(records, rows_by_source, episodes=None):
+    """One entry per watched title, most played first. `records` are history.json's, `episodes`
+    is episodes.json's ({title id: {"at", "seasons": {season: count}}})."""
     plays = plays_by_title(rows_by_source)
+    episodes = episodes or {}
     titles = []
     for r in records:
         days = plays.get(r["key"])
@@ -61,6 +68,12 @@ def build(records, rows_by_source):
             "imdb": m.get("imdb"), "cast": (m.get("cast") or [])[:6], "poster": m.get("poster"),
             "plays": dict(days),
         })
+        if r["type"] == "tv":
+            if m.get("seasons"):
+                titles[-1]["seasons"] = m["seasons"]
+            eps = (episodes.get(m.get("id")) or {}).get("seasons") if m.get("id") else None
+            if eps:
+                titles[-1]["eps"] = dict(eps)
     titles.sort(key=lambda t: -sum(len(d) for d in t["plays"].values()))
     out = {"built": paths.today().isoformat(), "titles": titles}
     if paths.frozen():  # a household built for one fixed day (the demo): the page counts back from that day
@@ -70,7 +83,8 @@ def build(records, rows_by_source):
 
 def write():
     records = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
-    data = build(records, history.rows_by_source())
+    episodes = json.loads(EPISODES.read_text()) if EPISODES.exists() else {}
+    data = build(records, history.rows_by_source(), episodes)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":")))
     return data

@@ -5,7 +5,8 @@
 
 Downloads the libraries through fetch_catalog (the add-on channels in turns: see
 CHANNEL_BUDGET), puts back hand-picked titles that
-fell out of a store's popularity sample but are still offered, rebuilds
+fell out of a store's popularity sample but are still offered, asks for the
+episode counts of up to EPISODE_BUDGET watched series (scripts/episodes.py), rebuilds
 web/data/recs.json, and records what changed: data/refresh.json describes the
 last run, data/refresh.log gets one line per run. Exits 1 if any library did
 not finish; the ones finished before it are kept.
@@ -17,6 +18,7 @@ import sys
 import time
 import urllib.error
 
+import episodes
 import fetch_catalog
 import jw
 import paths
@@ -33,6 +35,8 @@ SHOW = 40        # titles listed per library in the report
 # for one run under the source's limits, so a run takes the channels checked longest ago first
 # and leaves the rest, listed under "channels_waiting", for the next run.
 CHANNEL_BUDGET = 300
+# Requests a run may spend on episode counts for the watched series (see episodes.py).
+EPISODE_BUDGET = 60
 
 
 class Locked(Exception):
@@ -148,6 +152,16 @@ def restore(records):
     fetch_catalog.save(cat)
 
 
+def update_episodes():
+    """Ask for episode counts within EPISODE_BUDGET. Returns (series fetched, error text or None);
+    a failure is reported, never raised, so the rebuild still runs."""
+    try:
+        r = episodes.update(EPISODE_BUDGET)
+    except Exception as e:  # a broken cache file or anything else: report it and go on
+        return 0, f"episode counts failed ({e})"
+    return r["fetched"], r["error"]
+
+
 def now():
     return paths.now().isoformat(timespec="seconds")
 
@@ -160,6 +174,8 @@ def summary_line(report):
         parts.append(f"rescued {len(report['picks_rescued'])}")
     if report["picks_gone"]:
         parts.append(f"picks gone {len(report['picks_gone'])}")
+    if report.get("episodes"):
+        parts.append(f"episodes {report['episodes']}")
     if report.get("channels_waiting"):
         parts.append(f"channels waiting {len(report['channels_waiting'])}")
     if not report.get("rebuilt"):
@@ -222,7 +238,8 @@ def fetch(codes):
 def refresh(codes):
     """One refresh run. Returns the report."""
     report = {"started": now(), "finished": None, "ok": False, "error": None, "libraries": {},
-              "picks_rescued": [], "picks_gone": [], "rebuilt": False, "channels_waiting": []}
+              "picks_rescued": [], "picks_gone": [], "rebuilt": False, "channels_waiting": [],
+              "episodes": 0}
     errors = []
     unknown = [c for c in codes if c not in fetch_catalog.LIBRARIES]
     if unknown:
@@ -241,11 +258,14 @@ def refresh(codes):
     restore(rescued)
     report["picks_rescued"] = [label(r) for r in rescued]
 
+    report["episodes"], err = update_episodes()
+    errors += [err] if err else []
+
     titles = load_titles()
     report["libraries"] = {c: diff(before[c], titles, c) for c in done}
     report["picks_gone"] = recommend.build_styles(styles, titles)[1]
 
-    if done or rescued:
+    if done or rescued or report["episodes"]:
         err = rebuild()
         errors += [err] if err else []
         report["rebuilt"] = not err

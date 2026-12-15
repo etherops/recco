@@ -419,12 +419,68 @@ function onThisDay(P, today, from, to) {
     .map(([t, n]) => ({ title: t.title, poster: t.poster || "", type: t.type, n })) }));
 }
 
+/* How far a series got, going by the episodes on file. A title may carry `eps`, the number of
+   episodes in each season ({"1": 10, "2": 8}), and `seasons`, how many seasons exist. Returns null for
+   a film (no export says how far a film was played), for a series with no episode on file that
+   names its season, and when there is nothing to judge by. Otherwise:
+     season, ep   the latest season with a play, and the highest episode number played in it (null when
+                  the service's export names episodes without numbering them)
+     seen, of     the different episodes of that season on file, and how many it has (null: not known)
+     more         seasons after it (season numbers can have gaps, so these are counted, not subtracted)
+     done         true when that season's last episode was played and no season follows
+     share        the part watched, 0 to 1: of all the episodes when counts are known, else of the seasons
+     fresh        true when the last play is within 45 days of `today`: still being watched, not dropped
+     label, text  a few characters for a tile ("S2 E4/10", "S2 4/10", "S1 of 3") and a sentence for a tooltip
+   Plays on a service that was never imported are not known, so "unfinished" means "as far as the
+   history on file shows". */
+function progress(t, today) {
+  if (t.type !== "tv") return null;
+  const played = new Map();                                         // season -> { names, top }
+  for (const p of t.all) {
+    const m = /^(?:S(\d+)(?: |$))?(?:E(\d+)\b)?/.exec(p.ep);
+    if (!p.ep || m[1] === "0" || (!m[1] && !m[2])) continue;        // a special, or neither a season nor a number
+    const s = +(m[1] || 1);
+    const row = played.get(s) || played.set(s, { names: new Set(), top: null }).get(s);
+    row.names.add(m[2] ? "E" + m[2] : p.ep);
+    if (m[2]) row.top = Math.max(row.top || 0, +m[2]);
+  }
+  if (!played.size) return null;
+  const counts = Object.entries(t.eps || {}).map(([s, n]) => [+s, +n]).filter(([s, n]) => s > 0 && n > 0);
+  const season = Math.max(...played.keys()), ep = played.get(season).top, seen = played.get(season).names.size;
+  const of = (counts.find(([s]) => s === season) || [])[1] || null;
+  // Seasons after it: those listed with a count, or, when the counts are missing or stop short of the
+  // catalog's number of seasons, that number less the seasons up to this one.
+  const upTo = counts.length ? counts.filter(([s]) => s <= season).length + (of === null ? 1 : 0) : season;
+  const more = Math.max(counts.filter(([s]) => s > season).length, (+t.seasons || 0) - upTo, 0);
+  const last = Math.max(season, ...counts.map(([s]) => s), +t.seasons || 0);
+  const short = of !== null && !(ep >= of || seen >= of);           // stopped inside the season
+  if (!short && !more && of === null) return null;                  // nothing says where the season ends
+  // The part watched. With a count for every season: episodes reached over all episodes. With counts
+  // for only some: the average over the seasons, a played season of unknown length taken as half
+  // seen. With no counts at all: the seasons reached over the seasons there are.
+  const got = (s, n) => Math.min(n, played.has(s) ? Math.max(played.get(s).names.size, played.get(s).top || 0) : 0);
+  const total = counts.reduce((a, [, n]) => a + n, 0), all = upTo + more;
+  const unsized = [...played.keys()].filter((s) => !counts.some(([c]) => c === s)).length;
+  const share = !(short || more) ? 1
+    : !counts.length ? season / last
+    : counts.length >= all ? counts.reduce((a, [s, n]) => a + got(s, n), 0) / total
+    : (counts.reduce((a, [s, n]) => a + got(s, n) / n, 0) + unsized / 2) / all;
+  const latest = t.all[t.all.length - 1].d, fresh = isDay(today) && between(latest, today) <= 45;
+  const after = more ? `; ${more} more season${more === 1 ? "" : "s"} after it` : "";
+  const label = !short ? `S${season} of ${last}` : ep ? `S${season} E${ep}/${of}` : `S${season} ${seen}/${of}`;
+  const text = short ? (ep ? `${fresh ? "Watching" : "Left at"} season ${season}, episode ${ep} of ${of}${after}`
+      : `${fresh ? "Watching" : "Left in"} season ${season}: ${seen} of ${of} episodes${after}`)
+    : more ? `${fresh ? "Up to" : "Stopped after"} season ${season} of ${last}` : "Finished";
+  return { season, ep, seen, of, more, done: !short && !more, share: Math.max(0, Math.min(1, share)), fresh, label, text };
+}
+
 /* The watch history itself: every play, newest first, gathered a month or a week at a time and, inside
    each, into one entry per title (most recently played first). `days` is the number of days in the group
    with at least one play, and `span` the number of days the group covers: every day of the month or
    week, or, for the one still running on `today`, the days so far (never fewer than up to its latest
    play). Minutes over `span` is the true daily average. `codes` keeps only those services; empty or
-   missing keeps them all. */
+   missing keeps them all. A series left unfinished (see progress) carries that as `left` on its
+   newest entry only: the place where it was left. */
 const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /* Every day of a week (from its Monday) or of a month ("YYYY-MM"), in order. */
 function periodDays(key, weekly) {
@@ -448,8 +504,15 @@ function history(P, unit, codes, today) {
     if (!it.codes.includes(p.code)) it.codes.push(p.code);
     it.plays.unshift({ d: p.d, ep: p.ep, code: p.code, again: p.again });      // t.all is oldest first
   }
+  const placed = new Set();
   return [...groups.keys()].sort().reverse().map((k) => {
     const g = groups.get(k);
+    for (const [t, it] of g.by) {
+      if (placed.has(t)) continue;
+      placed.add(t);
+      const p = progress(t, today);
+      if (p && !p.done) it.left = p;
+    }
     const items = [...g.by.values()].sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : b.n - a.n || a.title.localeCompare(b.title)));
     const all = periodDays(k, weekly), latest = [...g.days.keys()].sort().pop();
     const end = isDay(today) ? (today > latest ? today : latest) : all[all.length - 1];
@@ -481,7 +544,7 @@ function wheelStep(stops, from, turn, down, height) {
   return from <= rest - 30 && from - turn >= start ? null : start;
 }
 
-const api = { wheelStep, history, PRESETS, MONTHS, WEEKDAYS, range, prepare, compute, onThisDay, unitFor, buckets, hours, howLong, count, fmtDay, fmtMonth, fmtSpan, isDay, addDays, between };
+const api = { wheelStep, progress, history, PRESETS, MONTHS, WEEKDAYS, range, prepare, compute, onThisDay, unitFor, buckets, hours, howLong, count, fmtDay, fmtMonth, fmtSpan, isDay, addDays, between };
 if (typeof module === "object" && module.exports) module.exports = api;
 else root.Tally = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

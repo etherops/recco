@@ -23,4 +23,9 @@
 * [~] improve: Released filter with several decades or a range - One menu with a checklist of decades and a from/to year pair, kept in the URL (built and checked locally)
 * [~] feature: Demo household - scripts/demo.py builds an invented household through the real pipeline; serve.py --demo shows it; tests and README screenshots use it (built locally)
 * [~] improve: Import page as a status list - One row per service with the watch history on file, the last import, the catalog and the last catalog check with titles added and removed; drop a file on a row to import it (built and checked locally)
-* [~] small: Publish as a public repository - PII sweep, cross-model review, README and ignore file synthetic demo data and screenshots, so the code goes public and the history, picks and catalogs stay local (first review failed on four Stats counts and one TODO line, all fixed; second review to run)
+* [~] feature: Unfinished series marker - A series left part-way shows where it stopped and how far it got on its newest Watch History tile, from episode counts per season kept by scripts/episodes.py; films cannot be marked because no export says how far one was played (built and checked locally)
+* [ ] improve: Unfinished titles elsewhere - Show the same marker on the greyed watched tiles of the Picks rows and as a Stats panel
+
+## 2026-12-15
+
+* [x] small: Publish as a public repository - PII sweep, cross-model review, README and ignore file synthetic demo data and screenshots, so the code goes public and the history, picks and catalogs stay local (first review failed on four Stats counts and one TODO line, all fixed; second review to run)

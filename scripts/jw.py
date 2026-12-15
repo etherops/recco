@@ -257,6 +257,27 @@ def title(tid):
     return slim(node) if node and node.get("id") else None
 
 
+SEASONS_QUERY = (
+    "query E($id: ID!, $country: Country!, $language: Language!) {"
+    " node(id: $id) { ... on Show { seasons { totalEpisodeCount"
+    " content(country: $country, language: $language) { seasonNumber } } } } }"
+)
+
+
+def episode_counts(tid):
+    """{season number: episode count} for one show by its JustWatch id ("ts..."). Specials
+    (season 0) and seasons with no episodes listed are left out; {} when nothing comes back
+    (a film id, or an id the source does not know)."""
+    node = post({"id": tid, "country": "US", "language": "en"}, query=SEASONS_QUERY, field="node")
+    out = {}
+    for s in (node or {}).get("seasons") or []:
+        number = (s.get("content") or {}).get("seasonNumber")
+        eps = s.get("totalEpisodeCount")
+        if isinstance(number, int) and number > 0 and isinstance(eps, int) and eps > 0:
+            out[number] = eps
+    return dict(sorted(out.items()))
+
+
 def slim(node):
     """Flatten a JustWatch node into the record shape the rest of recco uses."""
     c = node.get("content") or {}

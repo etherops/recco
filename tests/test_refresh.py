@@ -13,6 +13,7 @@ import urllib.error
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+import episodes  # noqa: E402
 import fetch_catalog  # noqa: E402
 import jw  # noqa: E402
 import recommend  # noqa: E402
@@ -42,12 +43,15 @@ class TempData(unittest.TestCase):
             (refresh, {"STYLES": self.dir / "styles.json", "LOCK": self.dir / "refresh.lock",
                        "REPORT": self.dir / "refresh.json", "LOG": self.dir / "refresh.log"}),
             (recommend, {"DATA": self.dir, "OUT": self.dir / "recs.json"}),
+            (episodes, {"HISTORY": self.dir / "history.json", "OUT": self.dir / "episodes.json",
+                        "PAUSE": 0}),
         ):
             p = mock.patch.multiple(target, **value)
             p.start()
             self.addCleanup(p.stop)
         self.rebuild = mock.patch.object(recommend, "main").start()
         self.lookup = mock.patch.object(jw, "title", return_value=None).start()
+        self.counts = mock.patch.object(jw, "episode_counts", return_value={}).start()
         self.addCleanup(mock.patch.stopall)
 
     def catalog(self, titles=None):
@@ -191,6 +195,40 @@ class FullRun(TempData):
         self.assertEqual(set(self.catalog()), {"a", "h", "n"})
         self.assertTrue(report["rebuilt"])
         self.assertIn("error:", (self.dir / "refresh.log").read_text())
+
+    def test_episode_counts_are_fetched_within_the_budget_and_reported(self):
+        self.catalog([rec("a", "A", services=NFX)])
+        (self.dir / "history.json").write_text(json.dumps(
+            [{"key": f"tv:s{i}", "type": "tv", "name": f"S{i}", "last": "2026-12-01", "meta": {"id": f"ts{i}"}}
+             for i in range(5)]))
+        self.counts.return_value = {1: 6}
+        with mock.patch.object(refresh, "EPISODE_BUDGET", 3):
+            status, report = self.run_refresh(["nfx"], {"nfx": [rec("a", "A", services=NFX)]})
+        self.assertEqual(status, 0)
+        self.assertEqual(report["episodes"], 3)
+        self.assertEqual(self.counts.call_count, 3)
+        self.assertEqual(len(json.loads((self.dir / "episodes.json").read_text())), 3)
+        self.assertIn(" episodes 3", (self.dir / "refresh.log").read_text())
+
+    def test_episode_counts_failing_does_not_stop_the_rebuild(self):
+        self.catalog([rec("a", "A", services=NFX)])
+        with mock.patch.object(episodes, "update", side_effect=ValueError("bad file")):
+            status, report = self.run_refresh(["nfx"], {"nfx": [rec("a", "A", services=NFX)]})
+        self.assertTrue(report["rebuilt"])
+        self.rebuild.assert_called_once()
+        self.assertIn("episode counts failed (bad file)", report["error"])
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["episodes"], 0)
+
+    def test_a_refused_episode_lookup_is_reported_and_the_rebuild_still_runs(self):
+        self.catalog([rec("a", "A", services=NFX)])
+        (self.dir / "history.json").write_text(json.dumps(
+            [{"key": "tv:s", "type": "tv", "name": "S", "last": "2026-12-01", "meta": {"id": "ts1"}}]))
+        self.counts.side_effect = urllib.error.HTTPError("u", 429, "Too Many", {}, None)
+        status, report = self.run_refresh(["nfx"], {"nfx": [rec("a", "A", services=NFX)]})
+        self.assertIn("HTTP 429", report["error"])
+        self.assertTrue(report["rebuilt"])
+        self.assertNotIn(" episodes ", (self.dir / "refresh.log").read_text())
 
     def test_nothing_finished_skips_rebuild(self):
         self.catalog([rec("a", "A", services=NFX)])

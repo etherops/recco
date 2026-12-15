@@ -54,6 +54,12 @@ list is only "the heap", a fallback for when the picks run out.
 - `scripts/guides.py` - the export instructions for each service, as data the guide pages render.
 - `scripts/stats.py` - writes `web/data/stats.json` (every watched title with the day and episode of
   each play) for the Stats page; run by `recommend.py`. `web/stats.js` does the counting.
+- `scripts/episodes.py` - keeps `data/episodes.json` (`{title id: {"at", "seasons": {"1": 10}}}`): the
+  episodes in each season of the watched series, from JustWatch, one request a second. Series with
+  no entry come first, then those checked over 30 days ago and played within the year.
+  `stats.json` series carry `seasons` (from the catalog) and `eps` (from `episodes.json`) when known.
+  Season numbers can have gaps, so read the keys of `eps`. Any test that runs `refresh.main` must
+  point `episodes.HISTORY` and `episodes.OUT` at its temp folder and mock `jw.episode_counts`.
 - `data/history/log.json` - one entry per upload, shown as the update log on each service's page.
 - `serve.py` + `web/index.html` - the local web app (http://127.0.0.1:8765).
 - `scripts/paths.py` - where the household's data lives: `DATA` (default `data/`) and `WEB_DATA`
@@ -71,6 +77,7 @@ list is only "the heap", a fallback for when the picks run out.
     python3 scripts/refresh.py            # everything below for the catalogs, with a change report
     python3 scripts/fetch_catalog.py      # all libraries; or name codes: fetch_catalog.py nfx amz
     python3 scripts/enrich_history.py     # after a new watch-history export
+    python3 scripts/episodes.py           # episode counts for new series (the weekly run spends at most 60 requests)
     python3 scripts/recommend.py          # after either, or after new feedback or picks
     python3 -m unittest discover tests
 
@@ -96,7 +103,10 @@ Stats, Watch History and Import are the links at the top right. Watch History (`
 history itself: every play newest first, a month or a week at a time (`?by=week`), a poster tile per
 title, more loading as the page scrolls back in time, and a toggle per service (`?svc=nfx`). A heavy
 divider marks each year and a light one each three months, and the scroll snaps to the start of each
-month or week, the way a feed settles on a post (a wheel mouse steps a month a notch); three small tiles on the left of each month give its hours watched (a ring that fills against the
+month or week, the way a feed settles on a post (a wheel mouse steps a month a notch). A series left unfinished carries, on its newest tile only,
+where it stopped ("S2 E4/10", or "S1 of 3" when later seasons were never started) and a bar along
+the poster's foot for how far it got: violet if played in the last 45 days, orange if dropped
+(`Tally.progress`). Films are never marked: no export says how far a film was played; three small tiles on the left of each month give its hours watched (a ring that fills against the
 busiest month in view), the days watched (the month as a small calendar, a square lit for each day
 with a play; seven bars for a week) and the hours a day (a slice of a clock face; a true average,
 over every day of the month or week, and over the days so far for the one still running). Import

@@ -13,6 +13,8 @@ the demo folder (scripts/paths.py), the clock frozen (RECCO_NOW) and the network
 (RECCO_OFFLINE, plus a guard on sockets): fetch_catalog merges the catalog and records the
 catalog checks, imports.add reads the three exports, enrich_history identifies the titles from
 the local catalog, recommend.main writes recs.json and stats.json, and refresh.write the report.
+The episode counts that scripts/episodes.py would ask JustWatch for are written straight from the
+invented seasons, with a few series left without counts.
 """
 import colorsys
 import csv
@@ -157,6 +159,9 @@ def _stage(folder):
     found = enrich_history.run(lambda *a: None)
     if found["unmatched"] or found["looked_up"]:
         raise SystemExit(f"titles the demo catalog does not hold: {found['unmatched']}")
+    hist = json.loads((paths.DATA / "history.json").read_text())
+    counts = make_episodes(cat, hist, plays)
+    (paths.DATA / "episodes.json").write_text(json.dumps(counts, indent=0, sort_keys=True))
     recommend.main()
 
     # The report of the weekly refresh, in refresh.py's own shape.
@@ -182,6 +187,7 @@ def _stage(folder):
         "channel_picks": sum(1 for s in recs["styles"] for p in s["picks"] if not p["services"] and not p["extra"]),
         "channel_titles": sum(1 for t in merged if t.get("channels")),
         "heap": len(recs["heap"]), "marks": len(feedback),
+        "episode_counts": sum(1 for e in counts.values() if e["seasons"]),
     }
     print("SUMMARY " + json.dumps(summary))
 
@@ -814,6 +820,40 @@ def _style_of(t, cat):
     return cat.style_of.get(t["id"]) or next((s for s, gs in STYLE_GENRES.items() if t["genres"][0] in gs), None)
 
 
+def make_episodes(cat, hist, plays):
+    """episodes.json as scripts/episodes.py keeps it, for the watched series: the episodes a
+    season are the invented ones, so a series stopped part-way shows as unfinished. Two series
+    were never asked and one came back empty, as some do from the real source. Every followed
+    series stops part-way through a season, so for four of them that stopped before their last
+    season, the season they stopped in is listed as ending where they stopped: they read as a
+    season finished and the next ones never started."""
+    shows = sorted({r["meta"]["id"] for r in hist if r["type"] == "tv" and r.get("meta")})
+    seen = {}
+    for _, _, t, s, e in plays:
+        if s:
+            seen.setdefault(t["id"], {}).setdefault(s, set()).add(e)
+    r = random.Random(SEED + 23)
+    skipped = set(r.sample(shows, 3))
+    empty = sorted(skipped)[0]
+    eps = {tid: list(cat.eps[tid]) for tid in shows}
+    stopped = []
+    for tid in shows:
+        last = max(seen.get(tid) or {0: ()})
+        if tid not in skipped and 0 < last < len(eps[tid]) and len(seen[tid][last]) < eps[tid][last - 1]:
+            stopped.append(tid)
+    for tid in r.sample(stopped, min(4, len(stopped))):
+        last = max(seen[tid])
+        eps[tid][last - 1] = len(seen[tid][last])
+    at = REFRESHED[:10]
+    out = {}
+    for tid in shows:
+        if tid == empty:
+            out[tid] = {"at": at, "seasons": {}}
+        elif tid not in skipped:
+            out[tid] = {"at": at, "seasons": {str(i + 1): n for i, n in enumerate(eps[tid])}}
+    return out
+
+
 def make_styles(cat, titles, hist, history):
     """The styles as the agent would write them for this household: picks are unwatched titles of
     the style, strongest first, each with a short note tied to something watched."""
@@ -1013,7 +1053,7 @@ def main(argv):
           f"{s['plays']} plays ({', '.join(f'{c} {n}' for c, n in s['plays_by_service'].items())}), "
           f"{s['styles']} styles, {s['picks']} picks ({s['extra_picks']} cost extra, {s['channel_picks']} on a channel), "
           f"{s['channel_titles']} titles on a channel, heap of {s['heap']}, "
-          f"{s['marks']} marks")
+          f"{s['marks']} marks, episode counts for {s['episode_counts']} series")
     print("serve it: python3 serve.py --demo")
     return 0
 

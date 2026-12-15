@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT))
 import candidates  # noqa: E402
 import channels  # noqa: E402
+import episodes  # noqa: E402
 import fetch_catalog  # noqa: E402
 import jw  # noqa: E402
 import recommend  # noqa: E402
@@ -175,10 +176,12 @@ class TempData(unittest.TestCase):
                        "REPORT": self.dir / "refresh.json", "LOG": self.dir / "refresh.log"}),
             (recommend, {"DATA": self.dir, "OUT": self.dir / "recs.json"}),
             (candidates, {"DATA": self.dir}),
+            (episodes, {"HISTORY": self.dir / "history.json", "OUT": self.dir / "episodes.json"}),
         ):
             p = mock.patch.multiple(target, **value)
             p.start()
             self.addCleanup(p.stop)
+        self.counts = mock.patch.object(jw, "episode_counts", return_value={}).start()
         self.addCleanup(mock.patch.stopall)
 
     def catalog(self, titles=None):

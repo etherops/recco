@@ -164,6 +164,38 @@ class DemoBuild(unittest.TestCase):
         self.assertLess(days[-1], demo.TODAY.isoformat())
         self.assertLessEqual(days[0], "2022-01-31")
 
+    def test_series_carry_episode_counts_with_a_mix_of_finished_and_not(self):
+        cache = json.loads((self.home / "data" / "episodes.json").read_text())
+        self.assertTrue(all(e["at"] == demo.REFRESHED[:10] for e in cache.values()))
+        mix = {"full": 0, "mid-season": 0, "later seasons unstarted": 0, "no counts": 0}
+        for t in self.stats["titles"]:
+            if t["type"] != "tv":
+                self.assertNotIn("seasons", t)
+                self.assertNotIn("eps", t)
+                continue
+            self.assertIsInstance(t["seasons"], int)
+            if "eps" not in t:
+                mix["no counts"] += 1
+                continue
+            self.assertEqual(len(t["eps"]), t["seasons"])
+            seen = {}
+            for plays in t["plays"].values():
+                for _, label in plays:
+                    season, name = label.split(" ", 1)
+                    seen.setdefault(int(season[1:]), set()).add(name)
+            last = max(seen)
+            if all(len(seen.get(int(s), ())) >= n for s, n in t["eps"].items()):
+                mix["full"] += 1
+            elif len(seen[last]) < t["eps"][str(last)]:
+                mix["mid-season"] += 1
+            else:
+                mix["later seasons unstarted"] += 1
+        self.assertGreaterEqual(mix["full"], 5, mix)
+        self.assertGreaterEqual(mix["mid-season"], 5, mix)
+        self.assertGreaterEqual(mix["later seasons unstarted"], 3, mix)
+        self.assertTrue(2 <= mix["no counts"] <= 4, mix)
+        self.assertEqual(self.summary["episode_counts"], sum(1 for e in cache.values() if e["seasons"]))
+
     def test_every_watched_title_was_identified_from_the_catalog(self):
         hist = json.loads((self.home / "data" / "history.json").read_text())
         self.assertTrue(all(r["meta"] for r in hist))

@@ -226,6 +226,7 @@
   #tip b { font-size: 14px; }
   #tip div { color: var(--muted); }
   #tip div b { margin-right: 5px; color: var(--text); font-size: 12.5px; }
+  #tip .leftat { margin: 2px 0 3px; color: var(--text); font-weight: 600; }
   #tip i { display: inline-block; width: 10px; height: 2px; margin-right: 6px; vertical-align: middle; background: var(--s1); }
 
   /* a service's export guide */
@@ -346,6 +347,12 @@
   .htile b { display: block; margin-top: 7px; font-size: 13px; font-weight: 620; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .htile > span { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .htile .tag.svc { left: auto; right: 7px; top: auto; bottom: 7px; }
+  /* a series left unfinished: where it stopped, and a bar along the poster's foot for how far it got */
+  .htile .tag.left { left: auto; right: 7px; background: #c2410c; }
+  .htile .tag.left.now { background: var(--accent); color: var(--accent-ink); }
+  .htile .far { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 0 0 var(--r, 10px) var(--r, 10px); background: rgba(10, 11, 14, .6); overflow: hidden; pointer-events: none; }
+  .htile .far::after { content: ""; display: block; width: var(--p); height: 100%; background: #f0722e; }
+  .htile .far.now::after { background: var(--accent); }
   .hmore { padding: 28px 0 8px; text-align: center; font-size: 12.5px; color: var(--muted); }
   .range .count { margin: 0; padding: 0; }
 
@@ -1526,14 +1533,18 @@ function historyTile(it, many) {
     : it.first.slice(0, 7) === it.last.slice(0, 7) ? `${MONTHS[+it.first.slice(5, 7) - 1]} ${+it.first.slice(8)} to ${+it.last.slice(8)}`
     : `${MONTHS[+it.first.slice(5, 7) - 1]} ${+it.first.slice(8)} to ${MONTHS[+it.last.slice(5, 7) - 1]} ${+it.last.slice(8)}`;
   const again = it.plays.filter((p) => p.again).length;
-  return tipOn(h("button", { class: "htile", type: "button", "aria-label": `${it.title}: ${it.type === "tv" ? plural(it.n, "episode") : "film"}, ${span}` },
+  const left = it.left, now = left && left.fresh ? " now" : "";
+  return tipOn(h("button", { class: "htile", type: "button", "aria-label": `${it.title}: ${it.type === "tv" ? plural(it.n, "episode") : "film"}, ${span}${left ? ". " + left.text : ""}` },
     h("div", { class: "poster" + (it.poster ? "" : " blank") }, it.poster ? h("img", { src: it.poster, alt: "", loading: "lazy" }) : it.title,
       it.type === "tv" && it.n > 1 ? h("span", { class: "tag" }, "×" + it.n) : null,
+      left ? h("span", { class: "tag left" + now }, left.label) : null,
+      left ? h("i", { class: "far" + now, style: `--p:${Math.max(4, Math.round(left.share * 100))}%` }) : null,
       many ? h("span", { class: "tag svc" }, it.codes.map((c) => (DATA.services || {})[c] || c).join(" · ")) : null),
     h("b", {}, it.title),
     h("span", {}, span)),
   () => [h("b", {}, it.title),
     h("div", {}, [it.type === "tv" ? plural(it.n, "episode") : it.n > 1 ? plural(it.n, "play") : "Film", Tally.hours(it.mins), again ? `${again} seen before` : null].filter(Boolean).join(" · ")),
+    left ? h("div", { class: "leftat" }, left.text) : null,
     it.plays.slice(0, 9).map((p) => h("div", {}, h("b", {}, `${MONTHS[+p.d.slice(5, 7) - 1]} ${+p.d.slice(8)}`), p.ep || (it.type === "tv" ? "Episode" : "Film"))),
     it.plays.length > 9 ? h("div", {}, `and ${it.plays.length - 9} more`) : null]);
 }

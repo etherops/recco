@@ -365,6 +365,91 @@ class WheelStep(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Progress(unittest.TestCase):
+    """How far a series got, and where it was left."""
+
+    def of(self, plays, today="2026-06-01", **kw):
+        got = node("const p = T.progress(T.prepare([t]).titles[0], today); return p && [p.done, p.label, p.text, p.season, p.ep, p.of, p.more, p.fresh, Math.round(p.share * 100)];",
+                   t=title("Run", "tv", {"amp": plays}, **kw), today=today)
+        return got
+
+    def test_a_series_stopped_inside_a_season(self):
+        plays = eps("2026-01-05", "S1 E1", "S1 E2", "S1 E3") + eps("2026-01-09", "S2 E1 The Guide", "S2 E4")
+        got = self.of(plays, eps={"1": 3, "2": 10}, seasons=2)
+        # The part watched goes by the highest episode reached in each season: 3 + 4 of 13.
+        self.assertEqual(got, [False, "S2 E4/10", "Left at season 2, episode 4 of 10", 2, 4, 10, 0, False, 54])
+
+    def test_later_seasons_never_started(self):
+        got = self.of(eps("2026-01-05", "S1 E1", "S1 E2"), eps={"1": 2, "2": 6, "3": 6}, seasons=3)
+        self.assertEqual(got[:3] + got[6:7], [False, "S1 of 3", "Stopped after season 1 of 3", 2])
+        # Stopped inside a season with more behind it: both are said.
+        got = self.of(eps("2026-01-05", "S1 E1"), eps={"1": 2, "2": 6}, seasons=2)
+        self.assertEqual(got[1:3], ["S1 E1/2", "Left at season 1, episode 1 of 2; 1 more season after it"])
+
+    def test_a_series_seen_to_its_last_episode_is_finished(self):
+        got = self.of(eps("2026-01-05", "S1 E1", "S1 E2") + eps("2026-01-06", "S2 E6"), eps={"1": 2, "2": 6}, seasons=2)
+        self.assertEqual(got[:3] + got[8:], [True, "S2 of 2", "Finished", 100])
+
+    def test_a_recent_play_reads_as_still_watching(self):
+        got = self.of(eps("2026-05-20", "S1 E1", "S1 E2"), eps={"1": 8}, seasons=1)
+        self.assertEqual((got[2], got[7]), ("Watching season 1, episode 2 of 8", True))
+        got = self.of(eps("2026-05-20", "S1 E1", "S1 E2"), eps={"1": 2, "2": 5, "3": 5, "4": 5}, seasons=4)
+        self.assertEqual(got[2], "Up to season 1 of 4")
+
+    def test_season_counts_alone_still_say_what_was_not_started(self):
+        got = self.of(eps("2026-01-05", "S2 E1"), seasons=5)
+        self.assertEqual(got[:3] + got[5:7] + got[8:], [False, "S2 of 5", "Stopped after season 2 of 5", None, 3, 40])
+
+    def test_nothing_is_claimed_without_something_to_judge_by(self):
+        self.assertIsNone(self.of(eps("2026-01-05", "S1 E1")))                                # no counts at all
+        self.assertIsNone(self.of(eps("2026-01-05", "S1 E3"), seasons=1))                     # the season's length is unknown
+        self.assertIsNone(self.of(eps("2026-01-05", "The Pilot"), eps={"1": 8}, seasons=1))   # neither a season nor a number
+        self.assertIsNone(self.of(eps("2026-01-05", "S0 E1"), eps={"1": 8}, seasons=1))       # only a special
+        got = node("return T.progress(T.prepare([t]).titles[0], '2026-06-01');", t=title("Film", "movie", {"amp": [["2026-01-05", ""]]}))
+        self.assertIsNone(got)                                                                # a film: no export says how far
+
+    def test_an_episode_number_past_the_count_counts_as_the_end(self):
+        got = self.of(eps("2026-01-05", "S1 E12"), eps={"1": 10}, seasons=1)
+        self.assertEqual(got[:2], [True, "S1 of 1"])
+
+    def test_episodes_named_but_not_numbered_are_counted(self):
+        # Some services' exports give a season and an episode name, with no episode number.
+        plays = eps("2026-01-05", "S1 The Start", "S1 The Middle") + eps("2026-01-06", "S1 The Start")
+        got = self.of(plays, eps={"1": 6}, seasons=1)
+        self.assertEqual(got[:3], [False, "S1 2/6", "Left in season 1: 2 of 6 episodes"])
+        got = self.of(eps("2026-01-05", "S1 One", "S1 Two"), eps={"1": 2, "2": 4}, seasons=2)
+        self.assertEqual(got[:3], [False, "S1 of 2", "Stopped after season 1 of 2"])
+        got = self.of(eps("2026-01-05", "S1 One", "S1 Two"), eps={"1": 2}, seasons=1)
+        self.assertEqual(got[:2], [True, "S1 of 1"])
+
+    def test_season_numbers_with_gaps_are_counted_not_subtracted(self):
+        got = self.of(eps("2026-01-05", "S3 E2"), eps={"1": 2, "3": 2, "7": 2, "9": 2}, seasons=4)
+        self.assertEqual(got[:3] + got[6:7] + got[8:], [False, "S3 of 9", "Stopped after season 3 of 9", 2, 25])   # 2 of 8 episodes
+
+    def test_counts_that_stop_short_of_the_catalogs_seasons_do_not_read_as_finished(self):
+        # Three seasons exist but only the first has a count on file.
+        # The bar is one season of three, not all the episodes that happen to have a count.
+        got = self.of(eps("2026-01-05", "S1 E1", "S1 E2"), eps={"1": 2}, seasons=3)
+        self.assertEqual(got[:3] + got[6:7] + got[8:], [False, "S1 of 3", "Stopped after season 1 of 3", 2, 33])
+        # Played into a season that has no count: one season is still left after it, and the season
+        # of unknown length counts as half seen (half a season of three).
+        got = self.of(eps("2026-01-05", "S2 E1"), eps={"1": 2}, seasons=3)
+        self.assertEqual(got[:3] + got[6:7] + got[8:], [False, "S2 of 3", "Stopped after season 2 of 3", 1, 17])
+
+    def test_an_episode_with_no_season_is_season_one(self):
+        got = self.of(eps("2026-01-05", "E2 Second"), eps={"1": 6}, seasons=1)
+        self.assertEqual(got[1], "S1 E2/6")
+
+    def test_history_marks_only_the_newest_entry_of_an_unfinished_series(self):
+        run = title("Run", "tv", {"amp": eps("2026-01-05", "S1 E1") + eps("2026-02-03", "S1 E2")}, eps={"1": 8}, seasons=1)
+        done = title("Done", "tv", {"amp": eps("2026-01-05", "S1 E1", "S1 E2")}, eps={"1": 2}, seasons=1)
+        got = node("""return T.history(T.prepare(titles), "month", null, "2026-06-01")
+            .map((g) => [g.key, g.items.map((it) => [it.title, it.left ? it.left.label : null])]);""", titles=[run, done, FILM])
+        self.assertEqual(got, [["2026-02", [["Run", "S1 E2/8"]]],
+                               ["2026-01", [["Film", None], ["Done", None], ["Run", None]]]])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
 class History(unittest.TestCase):
     """The Watch History page's list: plays newest first, a month or a week at a time."""
 
