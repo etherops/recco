@@ -2,11 +2,23 @@
 real watch history.
 
     python3 scripts/demo.py               # builds demo/ (a few seconds, no network)
-    python3 serve.py --demo               # then http://127.0.0.1:8765 shows it
+    python3 scripts/demo.py --real        # the same household watching real titles (for screenshots)
+    python3 serve.py --demo               # then http://127.0.0.1:8765 shows it, whichever mode built it
 
-Everything is invented: the catalog of about 340 films and series with their cast, prices, add-on
-channels (real channel codes, invented titles) and posters, five years of plays on Prime, Netflix and Hulu, the styles and picks, and a few marks.
-The build is seeded, so two builds are byte for byte the same.
+Two modes. The default invents everything: the catalog of about 340 films and series with their
+cast, prices, add-on channels (real channel codes, invented titles) and generated SVG posters, five
+years of plays on Prime, Netflix and Hulu, the styles and picks, and a few marks. Tests use it.
+
+--real (build(folder, catalog=path) in code; `--catalog PATH`, default data/catalog.json) takes the
+catalog instead from a JustWatch catalog file: about the same number and mix of well-known titles,
+chosen by genre, type, year, score and popularity (RealCatalog), each record kept as it is (title,
+cast, scores, poster URL, services, prices, channels). Nothing is invented on top of those records
+and no posters are drawn. The household is still invented: which titles it watched, when, how many
+episodes (the episodes in a season are invented, the number of seasons is the record's), its styles,
+picks and marks. That catalog file is the only file outside the demo folder the build reads: the
+household's own history, styles, marks and web data are never opened (an audit hook refuses them).
+
+Either build is seeded, so two builds from the same inputs are byte for byte the same.
 
 Only the inputs are made up here. They go through the real pipeline, run with RECCO_HOME set to
 the demo folder (scripts/paths.py), the clock frozen (RECCO_NOW) and the network refused
@@ -46,30 +58,53 @@ STREAKS = [(datetime.date(2022, 4, 2), datetime.date(2022, 4, 13)),
 YEAR_WEIGHT = {2021: 0.5, 2022: 0.6, 2023: 0.8, 2024: 1.3, 2025: 1.45, 2026: 1.25}
 REFRESHED = "2026-12-07T04:15:00"                                     # the weekly catalog check, a Monday
 DAY = datetime.timedelta(days=1)
+CATALOG = ROOT / "data" / "catalog.json"                              # --real reads this, and only this
+
+
+class NoCatalog(Exception):
+    """The catalog --real was given is missing or unreadable."""
 
 
 # ---------------------------------------------------------------- the build
 
 
-def build(folder=DEFAULT):
+def _check_catalog(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            titles = json.load(f).get("titles")
+        if not isinstance(titles, list) or not titles:
+            raise ValueError("no titles")
+    except (OSError, ValueError, AttributeError) as e:
+        raise NoCatalog(f"no usable catalog at {path} ({e.__class__.__name__}): "
+                        "run python3 scripts/fetch_catalog.py first") from None
+
+
+def build(folder=DEFAULT, catalog=None):
     """Build the demo household into `folder` and return a summary of what is in it.
 
-    The pipeline runs in a child Python with RECCO_HOME=folder, so every script writes into the
-    folder and nowhere else. A folder that holds data/ or web-data/ not made by this build is
-    refused rather than cleared."""
+    With `catalog` (a path to a catalog.json), the titles are real ones taken from that file
+    instead of invented ones; a missing or unreadable file raises NoCatalog before anything is
+    written. The pipeline runs in a child Python with RECCO_HOME=folder, so every script writes
+    into the folder and nowhere else. A folder that holds data/ or web-data/ not made by this build
+    is refused rather than cleared."""
     folder = pathlib.Path(folder).expanduser().resolve()
     if folder == ROOT or folder in ROOT.parents:
         raise ValueError(f"refusing to build the demo into {folder}: it would sit on the real data")
     held = [folder / "data", folder / "web-data"]
     if any(p.exists() for p in held) and not (folder / MARKER).exists():
         raise ValueError(f"{folder} already holds data/ or web-data/ that the demo did not make; not touching it")
+    stage = ["--stage", str(folder)]
+    if catalog is not None:
+        catalog = pathlib.Path(catalog).expanduser().resolve()
+        _check_catalog(catalog)
+        stage += ["--catalog", str(catalog)]
     for p in held:
         shutil.rmtree(p, ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / MARKER).write_text("Built by scripts/demo.py. Safe to delete; rebuilt on every run.\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("RECCO_")}
     env.update(RECCO_HOME=str(folder), RECCO_OFFLINE="1", PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
-    done = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve()), "--stage", str(folder)],
+    done = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve())] + stage,
                           env=env, capture_output=True, text=True, timeout=300)
     if done.returncode:
         raise RuntimeError("the demo build failed:\n" + done.stdout[-2000:] + done.stderr[-4000:])
@@ -93,9 +128,27 @@ def _clock(stamp):
     os.environ["RECCO_NOW"] = stamp
 
 
-def _stage(folder):
+def _guard_files(allowed=None):
+    """The household's own data stays shut: opening or listing anything under the repository's
+    data/ or web/data/ fails, except the one catalog file a real-mode build was given."""
+    blocked = [str(ROOT / "data"), str(ROOT / "web" / "data")]
+    allowed = str(allowed) if allowed else None
+
+    def hook(event, args):
+        if event not in ("open", "os.listdir", "os.scandir") or not args:
+            return
+        if not isinstance(args[0], (str, bytes, os.PathLike)):
+            return
+        p = os.path.abspath(os.fsdecode(args[0]))
+        if p != allowed and any(p == b or p.startswith(b + os.sep) for b in blocked):
+            raise PermissionError(f"the demo build does not read the household's data ({p})")
+    sys.addaudithook(hook)
+
+
+def _stage(folder, catalog=None):
     """Run inside the child: make the inputs and put them through the real scripts."""
     _refuse_network()
+    _guard_files(catalog)
     sys.path.insert(0, str(HERE))
     import paths
     if paths.HOME != folder or paths.DATA in (ROOT / "data", ROOT / "web" / "data"):
@@ -110,22 +163,34 @@ def _stage(folder):
     assert jw.OFFLINE, "the demo build runs offline"
 
     rng = random.Random(SEED)
-    cat = Catalog(rng)
+    if catalog:
+        real = json.loads(pathlib.Path(catalog).read_text(encoding="utf-8"))
+        cat = RealCatalog(rng, real["titles"], history.norm, lambda title: _risky(title, imports))
+        source = f"Demo household on real titles ({real.get('source') or 'catalog'})"
+    else:
+        cat = Catalog(rng)
+        source = "Demo catalog (invented)"
     plays = Watching(rng, cat).run()
+    early = [(d, t["title"]) for d, _, t, _, _ in plays if d < _released(t)]
+    if early:
+        raise SystemExit(f"plays before the title came out: {early[:5]}")
     titles = cat.final()
-    add_channels(titles, cat, jw)
-    libraries = list(jw.SERVICES) + list(jw.STORES) + list(DEMO_CHANNELS)
+    if cat.real:
+        on = {e["code"] for t in titles + cat.retired for es in (t.get("channels") or {}).values() for e in es}
+        libraries = list(jw.SERVICES) + list(jw.STORES) + [c for c in jw.CHANNELS if c in on]
+    else:
+        add_channels(titles, cat, jw)
+        libraries = list(jw.SERVICES) + list(jw.STORES) + list(DEMO_CHANNELS)
 
     # The catalog, as last Monday's check left it: merged over the week before, each library recorded.
     _clock(REFRESHED)
     paths.DATA.mkdir(parents=True, exist_ok=True)
     old = cat.last_week(titles)
-    fetch_catalog.save({"titles": old, "fetched": {c: "2026-11-30" for c in libraries},
-                        "source": "Demo catalog (invented)"})
+    fetch_catalog.save({"titles": old, "fetched": {c: "2026-11-30" for c in libraries}, "source": source})
     before = refresh.snapshot(old, libraries)
     fresh = {t["id"]: t for t in titles}
     merged = fetch_catalog.merge(old, fresh, libraries)
-    out = {"titles": merged, "fetched": {}, "source": "Demo catalog (invented)"}
+    out = {"titles": merged, "fetched": {}, "source": source}
     start = datetime.datetime.fromisoformat(REFRESHED)
     for i, code in enumerate(libraries):
         _clock((start + datetime.timedelta(minutes=3 * i)).isoformat())
@@ -135,7 +200,8 @@ def _stage(folder):
             fetch_catalog.record_channels(jw.CHANNELS[code]["parent"], merged)
     finished = (start + datetime.timedelta(minutes=3 * len(libraries) + 1)).isoformat()
     fetch_catalog.save(out)
-    _write_posters(paths.WEB_DATA / "posters", merged)
+    if not cat.real:
+        _write_posters(paths.WEB_DATA / "posters", merged)
 
     # The three services' exports, through the real importers. Prime was uploaded twice.
     files = exports(plays)
@@ -177,6 +243,7 @@ def _stage(folder):
     recs = json.loads(recommend.OUT.read_text())
     stats = json.loads((paths.WEB_DATA / "stats.json").read_text())
     summary = {
+        "mode": "real" if cat.real else "invented", "source": source,
         "folder": str(folder), "titles": len(merged),
         "films": sum(t["type"] == "movie" for t in merged), "series": sum(t["type"] == "tv" for t in merged),
         "plays": sum(len(p) for t in stats["titles"] for p in t["plays"].values()),
@@ -188,6 +255,7 @@ def _stage(folder):
         "channel_titles": sum(1 for t in merged if t.get("channels")),
         "heap": len(recs["heap"]), "marks": len(feedback),
         "episode_counts": sum(1 for e in counts.values() if e["seasons"]),
+        "per_style": {s["id"]: {"picks": len(s["picks"]), "watched": len(s["watched"])} for s in styles},
     }
     print("SUMMARY " + json.dumps(summary))
 
@@ -324,6 +392,15 @@ ANCHOR_IDS = tuple(f"demo-{k}" for k in ANCHORS)
 
 class Catalog:
     """The invented catalog: every title, as fetch_catalog would have saved it."""
+    real = False
+    anchor_ids = frozenset(ANCHOR_IDS)
+
+    def lead(self, t):
+        """The genre a title is mainly filed under (the first, in an invented record)."""
+        return t["genres"][0]
+
+    def watchable(self, t):
+        return True
 
     def __init__(self, rng):
         self.rng = rng
@@ -350,12 +427,12 @@ class Catalog:
         these) and a handful of others, so the heap has something to rank."""
         out = set()
         for sid in STYLE_GENRES:
-            pool = sorted((t for t in self.titles if _style_of(t, self) == sid and not t["id"].startswith(ANCHOR_IDS)
+            pool = sorted((t for t in self.titles if _style_of(t, self) == sid and t["id"] not in self.anchor_ids
                            and (t.get("votes") or 0) >= 1500), key=_strength)
             inc, extra = PICKS[sid]
             out |= {t["id"] for t in [t for t in pool if t["services"]][:inc + 3]}
             out |= {t["id"] for t in [t for t in pool if not t["services"]][:extra + 1]}
-        rest = sorted(t["id"] for t in self.titles if t["id"] not in out and not t["id"].startswith(ANCHOR_IDS))
+        rest = sorted(t["id"] for t in self.titles if t["id"] not in out and t["id"] not in self.anchor_ids)
         return out | set(random.Random(SEED + 11).sample(rest, 30))
 
     # names
@@ -520,6 +597,193 @@ def _loose(title):
     return " ".join(words[1:] if words[:1] in (["the"], ["a"], ["an"]) else words)
 
 
+def _released(t):
+    """The day a title came out: its release date, or 1 January of its year."""
+    if t.get("released"):
+        return datetime.date.fromisoformat(t["released"])
+    return datetime.date(t["year"], 1, 1)
+
+
+# ---------------------------------------------------------------- real titles (--real)
+
+KIDS_RATINGS = {"G", "PG", "TV-Y", "TV-Y7", "TVY7", "TV-Y7-FV", "TV-G"}
+# The first play of each anchor in Watching.run: a real anchor must have come out by then.
+FIRST_PLAY = {"korvane": "2022-01-10", "saltmarsh": "2023-09-09", "halcyon": "2022-03-05",
+              "quillmar": "2026-10-03", "vell": "2025-11-16", "gorsewick": "2022-02-04",
+              "brindle": "2022-12-20", "tumblebun": "2023-03-04", "wobble": "2024-05-04", "pip": "2023-04-15",
+              "hartwell": "2022-10-02", "calloway": "2022-05-08", "dellmore": "2023-03-19"}
+FRESH = {"quillmar": 120, "vell": 90}     # watched soon after it came out: preferably within these days
+ON_WATCHED = 0.85                         # share of each genre's titles taken from what amp, nfx or hlu include
+
+
+def real_style(t):
+    """Which of the six styles a real record belongs to, from all of its genres (a JustWatch
+    record lists them alphabetically, so the first says nothing), its type, year and rating."""
+    g = set(t["genres"])
+    if t["type"] == "movie" and t["year"] < 1975 and g & {"crm", "trl", "wsn"}:
+        return "old"
+    if g & {"ani", "fml"} and (t.get("rating") or "") in KIDS_RATINGS and "hrr" not in g:
+        return "kids"
+    if g & {"scf", "fnt"}:
+        return "space"
+    if g & {"crm", "trl"}:
+        return "detectives"
+    if "cmy" in g and (t["type"] == "tv" or not g & {"drm", "hst", "war"}):
+        return "sitcoms"
+    if g & {"hst", "rma", "war"}:
+        return "period"
+    return None
+
+
+def _risky(title, imports):
+    """A title the importers could split the wrong way once it is written into an export
+    ('X: Part 2', 'X - Season 1', brackets, the word season or episode)."""
+    if re.search(r"[()\[\]]|\s-\s|\bseasons?\b|\bepisodes?\b", title, re.I) or imports._PRIME_EP.match(title):
+        return True
+    return any(imports._COLON_MARK.match(p) for p in imports._colon_parts(title)[1:])
+
+
+def _fame(t):
+    """Best known first: well rated before the rest, then by votes and current popularity."""
+    score = math.log10((t.get("votes") or 0) + 10) + 0.5 * math.log10((t.get("pop") or 0) + 1)
+    return ((t.get("imdb") or 0) < 6.5, -score, t["id"])
+
+
+class RealCatalog:
+    """The demo's catalog taken from a real catalog file: about the same size and mix as the
+    invented one, well-known titles only, each record as the file has it. Same interface as
+    Catalog for the rest of the build."""
+    real = True
+
+    def __init__(self, rng, records, norm, risky):
+        self.rng, self.norm = rng, norm
+        self.watched_ids, self.anchor_ids, self.names, self.chosen = set(), set(), set(), set()
+        self.titles, self.by_key, self.style_of, self.eps, self.leads = [], {}, {}, {}, {}
+        cutoff = datetime.date.fromisoformat(REFRESHED[:10])
+        ok = [t for t in records if self._eligible(t, cutoff, risky)]
+        self.style = {t["id"]: real_style(t) for t in ok}
+        self.ranked = sorted(ok, key=_fame)
+        for key, a in ANCHORS.items():
+            self._anchor(key, *a)
+        old = [t for t in self.ranked if t["type"] == "movie" and self.style[t["id"]] == "old"
+               and {"crm", "trl"} & set(t["genres"]) and "wsn" not in t["genres"] and t["year"] <= 1965]
+        self._pick(old, OLD_NOIR, "old", "crm")
+        for genre, n, tv_share in MIX:
+            style = next((s for s, gs in STYLE_GENRES.items() if genre in gs), None)
+            n_tv = round(n * tv_share)
+            for typ, k in (("tv", n_tv), ("movie", n - n_tv)):
+                pool = [t for t in self.ranked if t["type"] == typ and genre in t["genres"]
+                        and self.style[t["id"]] == style]
+                self._pick(pool, k, style, genre)
+        # What the picks that cost extra, or need a channel, come from: the best known of each style.
+        for sid in STYLE_GENRES:
+            mine = [t for t in self.ranked if self.style[t["id"]] == sid and not t.get("services")]
+            extra = [t for t in mine if t.get("extra")]
+            channel = [t for t in mine if not t.get("extra") and t.get("channels")]
+            for pool, k in ((extra, PICKS[sid][1] + 1), (channel, 1)):
+                got = 0
+                for t in pool:
+                    if got >= k:
+                        break
+                    got += self._add(t, sid, self._lead_in(t, sid))
+        # Titles last week's check still found and this week's did not: well known, not chosen.
+        gone = [t for t in self.ranked if t["type"] == "movie" and t["id"] not in self.chosen and t.get("services")
+                and {"crm", "cmy", "drm", "act", "doc"} & set(t["genres"]) and norm(t["title"]) not in self.names
+                and all(c in _channel_codes() for c in _codes(t))]
+        self.retired = random.Random(SEED + 13).sample(gone[:300], min(14, len(gone[:300])))
+        self.unseen = Catalog._reserve(self)
+
+    @staticmethod
+    def _eligible(t, cutoff, risky):
+        try:
+            return bool(t.get("type") in ("movie", "tv") and t.get("title") and t.get("poster") and t.get("runtime")
+                        and t.get("genres") and t.get("year") and (t.get("services") or t.get("extra") or t.get("channels"))
+                        and (t["type"] == "movie" or (t.get("seasons") or 0) >= 1)
+                        and _released(t) <= cutoff and not risky(t["title"]))
+        except (ValueError, TypeError):
+            return False
+
+    def lead(self, t):
+        return self.leads.get(t["id"]) or t["genres"][0]
+
+    def watchable(self, t):
+        """The household's other plays are of titles that one of its three services includes."""
+        return any(c in t["services"] for c in WATCHED_ON)
+
+    def _lead_in(self, t, sid):
+        return next((g for g in t["genres"] if g in STYLE_GENRES[sid] | ({"crm", "trl"} if sid == "old" else set())),
+                    t["genres"][0])
+
+    def _add(self, t, style, lead, eps=None):
+        name = self.norm(t["title"])
+        if t["id"] in self.chosen or not name or name in self.names:
+            return False
+        self.chosen.add(t["id"])
+        self.names.add(name)
+        self.titles.append(t)
+        self.style_of[t["id"]] = style
+        self.leads[t["id"]] = lead
+        if t["type"] == "tv":
+            self.eps[t["id"]] = eps or [self.rng.randint(6, 10) for _ in range(t["seasons"])]
+        return True
+
+    def _pick(self, pool, k, style, lead):
+        """k titles of the pool, best known first, most of them on amp, nfx or hlu."""
+        got = 0
+        on = [t for t in pool if t.get("services") and self.watchable(t)]
+        for group, n in ((on, math.ceil(k * ON_WATCHED)), (pool, k)):
+            for t in group:
+                if got >= n:
+                    break
+                if t.get("services"):
+                    got += self._add(t, style, lead)
+
+    def _anchor(self, key, typ, title, year, released, genres, rating, runtime, seasons, per, imdb, votes, service, style):
+        """The most popular record that fits the anchor's part in the household's history; the
+        least important wishes are dropped one at a time until one fits."""
+        first = datetime.date.fromisoformat(FIRST_PLAY[key])
+        hard = [t for t in self.ranked if t["type"] == typ and self.style[t["id"]] == style and _released(t) <= first
+                and t["id"] not in self.chosen and self.norm(t["title"]) not in self.names]
+        wishes = [
+            lambda t: genres[0] in t["genres"],
+            lambda t: typ == "movie" or t["seasons"] >= seasons,
+            lambda t: key not in FRESH or (first - _released(t)).days <= FRESH[key],
+            lambda t: style != "old" or t["year"] <= 1962,
+            lambda t: service in t.get("services", {}),
+            lambda t: set(genres) <= set(t["genres"]),
+            lambda t: typ == "movie" or t["seasons"] <= seasons + 2,
+        ]
+        for n in range(len(wishes), -1, -1):
+            fits = [t for t in hard if all(w(t) for w in wishes[:n])]
+            if fits:
+                break
+        else:
+            raise SystemExit(f"no title in the catalog can stand in for {title}")
+        t = min(fits, key=lambda t: ((t.get("imdb") or 0) < 7, -(t.get("pop") or 0), t["id"]))
+        self.anchor_ids.add(t["id"])
+        self.by_key[key] = t
+        self._add(t, style, genres[0], [per] * t["seasons"] if typ == "tv" else None)
+
+    def final(self):
+        return self.titles
+
+    def last_week(self, titles):
+        """The catalog as the check before found it: a few titles not added yet and a few since
+        retired. Nothing is added to a real record."""
+        r = random.Random(SEED + 7)
+        added = set(r.sample(sorted(t["id"] for t in titles if t["id"] not in self.watched_ids), 16))
+        return [json.loads(json.dumps(t)) for t in titles + self.retired if t["id"] not in added]
+
+
+def _codes(t):
+    return {e["code"] for es in (t.get("channels") or {}).values() for e in es}
+
+
+def _channel_codes():
+    import jw
+    return jw.CHANNELS
+
+
 # ---------------------------------------------------------------- the watching
 
 
@@ -548,7 +812,7 @@ class Watching:
         self.seen.add(key)
         self.plays.append((day, code, t, s, e))
         self.cat.watched_ids.add(t["id"])
-        if code not in t["services"] and t["services"]:
+        if code not in t["services"] and t["services"] and not self.cat.real:     # a real record is left as it is
             t["services"][code] = f"https://example.com/watch/{code}/{t['id']}"
             t["services"] = {c: t["services"][c] for c in SERVICE_WEIGHT if c in t["services"]}
         return True
@@ -634,20 +898,20 @@ class Watching:
             self.add(d, "amp", k["dellmore"])
 
         # Everything else, from the generated titles.
-        fill = [t for t in self.cat.titles if not t["id"].startswith(ANCHOR_IDS) and t["services"]
-                and t["id"] not in self.cat.unseen]
+        fill = [t for t in self.cat.titles if t["id"] not in self.cat.anchor_ids and t["services"]
+                and t["id"] not in self.cat.unseen and self.cat.watchable(t)]
         r.shuffle(fill)
         kids_from = D(2023, 3, 1)
         shows = [t for t in fill if t["type"] == "tv"]
         films = [t for t in fill if t["type"] == "movie"]
         taste = {"crm": 5, "trl": 4, "scf": 5, "fnt": 2, "cmy": 4, "drm": 3, "hst": 3, "rma": 1, "ani": 3, "fml": 3,
                  "doc": 2, "rly": 2, "hrr": 1, "act": 1, "war": 1, "wsn": 3, "msc": 1, "spt": 1}
-        shows.sort(key=lambda t: -taste.get(t["genres"][0], 1) * r.random())
-        films.sort(key=lambda t: -taste.get(t["genres"][0], 1) * r.random())
+        shows.sort(key=lambda t: -taste.get(self.cat.lead(t), 1) * r.random())
+        films.sort(key=lambda t: -taste.get(self.cat.lead(t), 1) * r.random())
 
         def when(t):
-            first = max(datetime.date.fromisoformat(t["released"]) + 30 * DAY, START)
-            if t["genres"][0] in ("ani", "fml"):
+            first = max(_released(t) + 30 * DAY, START)
+            if self.cat.lead(t) in ("ani", "fml"):
                 first = max(first, kids_from)
             return self.random_day(first)
 
@@ -815,6 +1079,8 @@ def _strength(t):
 
 
 def _style_of(t, cat):
+    if cat.real:
+        return cat.style_of.get(t["id"])
     if t["type"] == "movie" and (t.get("year") or 9999) < 1975 and t["genres"][0] in ("crm", "trl", "wsn"):
         return "old"
     return cat.style_of.get(t["id"]) or next((s for s, gs in STYLE_GENRES.items() if t["genres"][0] in gs), None)
@@ -879,7 +1145,7 @@ def make_styles(cat, titles, hist, history):
             raise SystemExit(f"style {sid}: only {len(inc) + len(extra)} titles to pick from")
         picks = []
         for i, t in enumerate(inc + extra + channel):
-            shared = [(w, p) for w in top for p in t["cast"][:3] if p in w["cast"]]
+            shared = [(w, p) for w in top for p in (t.get("cast") or [])[:3] if p in (w.get("cast") or [])]
             if shared and i % 2 == 0:
                 note = f"{shared[0][1]}, from {shared[0][0]['title']}."
             else:
@@ -1044,12 +1310,29 @@ def _write_posters(folder, titles):
 
 
 def main(argv):
-    if argv[:1] == ["--stage"]:
-        _stage(pathlib.Path(argv[1]).resolve())
+    args = list(argv)
+    catalog = None
+    if "--catalog" in args:
+        i = args.index("--catalog")
+        if i + 1 >= len(args):
+            print("--catalog needs a path", file=sys.stderr)
+            return 2
+        catalog = args[i + 1]
+        del args[i:i + 2]
+    if args[:1] == ["--stage"]:
+        _stage(pathlib.Path(args[1]).resolve(), catalog)
         return 0
-    folder = pathlib.Path(argv[0]) if argv else DEFAULT
-    s = build(folder)
-    print(f"demo household in {s['folder']}: {s['titles']} titles ({s['films']} films, {s['series']} series), "
+    if "--real" in args:
+        args.remove("--real")
+        catalog = catalog or CATALOG
+    folder = pathlib.Path(args[0]) if args else DEFAULT
+    try:
+        s = build(folder, catalog)
+    except NoCatalog as e:
+        print(e, file=sys.stderr)
+        return 1
+    mode = f"real titles from {catalog}" if s["mode"] == "real" else "invented titles"
+    print(f"demo household ({mode}) in {s['folder']}: {s['titles']} titles ({s['films']} films, {s['series']} series), "
           f"{s['plays']} plays ({', '.join(f'{c} {n}' for c, n in s['plays_by_service'].items())}), "
           f"{s['styles']} styles, {s['picks']} picks ({s['extra_picks']} cost extra, {s['channel_picks']} on a channel), "
           f"{s['channel_titles']} titles on a channel, heap of {s['heap']}, "

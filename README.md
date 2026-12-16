@@ -8,8 +8,9 @@ titles for each from what your services carry today. A small local web app shows
 posters, with your history, a look back at it, and the import pages.
 
 Nothing here is a hosted service. Your history, the picks and the catalogs stay on your machine, in
-`data/` and `web/data/`, which git ignores. Every title, name and number in this repository, its
-tests and the screenshots below is invented.
+`data/` and `web/data/`, which git ignores. Every title, name and number in this repository and its
+tests is invented. The screenshots below show an invented household too, watching real films and
+series (`python3 scripts/demo.py --real`); the posters belong to their owners.
 
 ![Picks: one row of posters per style](docs/picks.png)
 
@@ -28,6 +29,10 @@ python3 serve.py --demo
 Open http://127.0.0.1:8765. The first command builds an invented household into `demo/`: about 330
 made-up titles with generated posters, about 1,500 plays on three services over five years, six
 styles with picks. It runs offline, through the same importers and build steps as real data.
+
+Once a catalog has been downloaded (`python3 scripts/fetch_catalog.py`), `python3 scripts/demo.py --real`
+builds the same invented household on real films and series from it, with their posters. The viewing
+is still made up.
 
 ## What is in the app
 

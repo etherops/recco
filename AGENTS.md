@@ -69,8 +69,12 @@ list is only "the heap", a fallback for when the picks run out.
 - `scripts/demo.py` - builds an invented household into `demo/` (git-ignored): about 330 titles with
   generated SVG posters, about 1,500 plays on Prime, Netflix and Hulu, six styles with picks, and a
   few marks. It is seeded and offline, and runs the real importers, `enrich_history` and `recommend`
-  with `RECCO_HOME=demo`. Serve it with `python3 serve.py --demo`. The README screenshots are of it.
-  Nothing from the real household goes in tests, comments or the demo: invented titles only.
+  with `RECCO_HOME=demo`. Serve it with `python3 serve.py --demo`. `--real [folder]` (or `--catalog PATH`) builds the same invented household on real
+  titles from `data/catalog.json`: records kept as they are, real posters and offers, no SVGs. It
+  reads that one file and nothing else under `data/` or `web/data/` (an audit hook refuses the rest).
+  The README screenshots are of the `--real` build, in light mode.
+  Nothing from the real household goes in tests, comments or the demo, in either mode, and tests use
+  invented titles only.
 
 ## Refreshing
 
@@ -93,7 +97,8 @@ The household watches plenty outside Prime, so a famous pick may already be seen
 The web app works like Prime's own home screen: one sideways-scrolling row of poster tiles per
 style, picks first, then the already-watched titles for that style greyed out, most recently
 watched first. The heap is the same layout with one row per genre. A services menu (one pill that
-opens a checklist, with "All services", "Add-on channels too" (`?channels=0` hides them) and "Rent or buy too"), a Films/TV toggle, the rating filter and a
+opens a checklist, with "All services"), a cost menu of its own (a second pill: "Included", "Add-on channels" and
+"Rent or buy", any of them on, at least one; `?included=0`, `?channels=0` and `?extra=0` switch one off), a Films/TV toggle, the rating filter and a
 Released menu (any number of decades, `?era=2010s,1990s`, or any two years, `?years=1994-2008`) sit in the top bar, apply to both pages, and are kept in the URL query so a reload or
 a bookmark keeps them. A title the switched-on services include is plain; one that costs extra
 carries its cheapest price on the tile ("Rent $3.99") and follows the included ones in its row. One

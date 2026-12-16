@@ -25,6 +25,8 @@
 * [~] improve: Import page as a status list - One row per service with the watch history on file, the last import, the catalog and the last catalog check with titles added and removed; drop a file on a row to import it (built and checked locally)
 * [~] feature: Unfinished series marker - A series left part-way shows where it stopped and how far it got on its newest Watch History tile, from episode counts per season kept by scripts/episodes.py; films cannot be marked because no export says how far one was played (built and checked locally)
 * [ ] improve: Unfinished titles elsewhere - Show the same marker on the greyed watched tiles of the Picks rows and as a Stats panel
+* [~] improve: Cost menu - Included, Add-on channels and Rent or buy are a menu of their own in the top bar, any of them on, instead of two switches inside the services menu (built and checked locally)
+* [~] improve: Real-title demo and light screenshots - demo.py --real builds the invented household on real titles from the local catalog; README screenshots retaken from it in light mode
 
 ## 2026-12-15
 

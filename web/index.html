@@ -517,8 +517,10 @@ let rowState = {};  // per row: how many tiles are drawn and how far it is scrol
 const DEFAULTS = { type: "", rating: "", era: "", years: "", sort: "match" };  // era: decades, comma-joined; years: "1994-2008"
 const filt = { ...DEFAULTS };  // mirrored in the URL query so a reload keeps it
 let on = new Set(["amp"]);     // streaming services to show; also in the URL (?on=amp,nfx) and remembered
-let channelsOn = true;         // also show what a paid add-on channel inside those services carries (?channels=0 hides it); remembered
-let paid = true;               // also show what those services rent or sell on top (?extra=0 hides it); remembered
+/* What a title costs, as three switches in a menu of their own. All three are remembered. */
+let includedOn = true;         // what the switched-on services include in the subscription (?included=0 hides it)
+let channelsOn = true;         // what a paid add-on channel inside those services carries (?channels=0 hides it)
+let paid = true;               // what those services rent or sell on top (?extra=0 hides it)
 const view = document.getElementById("view"), bar = document.getElementById("bar"), sheet = document.getElementById("sheet"), ask = document.getElementById("ask");
 
 function h(tag, attrs, ...kids) {
@@ -680,18 +682,9 @@ const payServices = (t) => shownServices(t).length ? [] : serviceCodes().filter(
    channel in Prime Video): a second subscription. [[service code, channel], ...] */
 const channelWays = (t) => shownServices(t).length ? []
   : serviceCodes().filter((c) => on.has(c)).flatMap((c) => ((t.channels || {})[c] || []).map((ch) => [c, ch]));
-const available = (t) => shownServices(t).length > 0 || (channelsOn && channelWays(t).length > 0) || (paid && payServices(t).length > 0);
+const available = (t) => shownServices(t).length ? includedOn : (channelsOn && channelWays(t).length > 0) || (paid && payServices(t).length > 0);
 const hasChannels = () => [DATA.heap, ...DATA.styles.map((s) => s.picks)].some((list) => list.some((t) => t.channels && Object.keys(t.channels).length));
 const storeName = (c) => ((DATA.services || {})[c] || c).replace(/^Apple TV\+$/, "Apple TV").replace(/^Prime$/, "Prime Video");
-function setChannels(value) {
-  channelsOn = value;
-  try { localStorage.setItem("recco.channels", channelsOn ? "1" : "0"); } catch {}
-  writeFilters();
-  rowState = {};
-  route(false);
-  const again = bar.querySelector('.menu [data-code="channels"]');
-  if (again) again.focus();
-}
 const hasExtra = () => DATA.heap.some((t) => !Object.keys(t.services).length) || DATA.styles.some((s) => s.picks.some((t) => !Object.keys(t.services).length));
 const money = (v) => "$" + v.toFixed(2);
 /* The cheapest way in: "Rent $3.99", else "Buy $9.99". */
@@ -700,15 +693,49 @@ function price(t, codes) {
   const rent = Math.min(...deals.map((d) => d.rent ?? Infinity)), buy = Math.min(...deals.map((d) => d.buy ?? Infinity));
   return rent < Infinity ? "Rent " + money(rent) : buy < Infinity ? "Buy " + money(buy) : "Rent or buy";
 }
-function setPaid(value) {
-  paid = value;
-  try { localStorage.setItem("recco.extra", paid ? "1" : "0"); } catch {}
+/* Cost: one pill that opens a checklist of the kinds of title to show. Always at least one. */
+let costOpen = false;
+const costKinds = () => [["included", "Included", includedOn], hasChannels() ? ["channels", "Add-on channels", channelsOn] : null,
+  hasExtra() ? ["paid", "Rent or buy", paid] : null].filter(Boolean);
+function toggleCost(code) {
+  const next = Object.fromEntries(costKinds().map(([c, , v]) => [c, c === code ? !v : v]));
+  if (!Object.values(next).some(Boolean)) return;
+  ({ included: includedOn = includedOn, channels: channelsOn = channelsOn, paid = paid } = next);
+  try {
+    localStorage.setItem("recco.included", includedOn ? "1" : "0");
+    localStorage.setItem("recco.channels", channelsOn ? "1" : "0");
+    localStorage.setItem("recco.extra", paid ? "1" : "0");
+  } catch {}
   writeFilters();
   rowState = {};
   route(false);
-  const again = bar.querySelector('.menu [data-code="paid"]');
+  const again = bar.querySelector('.menu [data-code="' + code + '"]');
   if (again) again.focus();
 }
+function costLabel() {
+  const kinds = costKinds(), lit = kinds.filter((k) => k[2]);
+  if (lit.length === kinds.length) return "Any price";
+  if (lit.length === 1) return lit[0][1] + " only";
+  return includedOn ? "Included + " + (channelsOn ? "channels" : "rent or buy") : "Costs extra";
+}
+function openCost(open, refocus) {
+  if (costOpen === open) return;
+  costOpen = open;
+  if (open) servicesOpen = eraOpen = false;
+  drawBar();
+  if (refocus) bar.querySelector(".drop.cost > .pill").focus();
+}
+function costMenu() {
+  const kinds = costKinds();
+  return h("div", { class: "drop cost" },
+    h("button", { type: "button", class: "pill" + (kinds.every((k) => k[2]) ? "" : " on"), "aria-haspopup": "menu",
+      "aria-expanded": String(costOpen), "aria-label": "Cost", onclick: () => openCost(!costOpen, true) }, costLabel()),
+    costOpen ? h("div", { class: "menu", role: "menu", "aria-label": "Cost" },
+      kinds.map(([code, label, checked]) => h("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(checked),
+        "data-code": code, onclick: () => toggleCost(code) }, h("i", {}, "\u2713"), label))) : null);
+}
+addEventListener("click", (e) => { if (costOpen && !e.target.closest(".drop.cost")) openCost(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && costOpen) openCost(false, true); });
 let servicesOpen = false;       // the services menu stays open while boxes are ticked
 function setServices(next, focus) {
   if (!next.size) return;  // always at least one
@@ -728,9 +755,9 @@ function toggleService(code) {
 function openServices(open, refocus) {
   if (servicesOpen === open) return;
   servicesOpen = open;
-  if (open) eraOpen = false;
+  if (open) eraOpen = costOpen = false;
   drawBar();
-  if (refocus) bar.querySelector(".drop > .pill").focus();
+  if (refocus) bar.querySelector(".drop.svc > .pill").focus();
 }
 function servicesLabel() {
   const names = serviceCodes().filter((c) => on.has(c)).map((c) => DATA.services[c]);
@@ -741,18 +768,15 @@ function servicesMenu() {
   const codes = serviceCodes(), all = on.size === codes.length;
   const item = (code, label, checked, act) => h("button", { type: "button", role: "menuitemcheckbox", "aria-checked": String(checked),
     "data-code": code, onclick: act }, h("i", {}, "\u2713"), label);
-  return h("div", { class: "drop" },
+  return h("div", { class: "drop svc" },
     h("button", { type: "button", class: "pill" + (on.size > 1 || !on.has(codes[0]) ? " on" : ""), "aria-haspopup": "menu",
       "aria-expanded": String(servicesOpen), "aria-label": "Services", onclick: () => openServices(!servicesOpen, true) }, servicesLabel()),
     servicesOpen ? h("div", { class: "menu", role: "menu", "aria-label": "Services" },
       codes.map((c) => item(c, DATA.services[c], on.has(c), () => toggleService(c))),
       h("hr", {}),
-      item("all", "All services", all, () => setServices(new Set(all ? codes.slice(0, 1) : codes), "all")),
-      hasChannels() || hasExtra() ? h("hr", {}) : null,
-      hasChannels() ? item("channels", "Add-on channels too", channelsOn, () => setChannels(!channelsOn)) : null,
-      hasExtra() ? item("paid", "Rent or buy too", paid, () => setPaid(!paid)) : null) : null);
+      item("all", "All services", all, () => setServices(new Set(all ? codes.slice(0, 1) : codes), "all"))) : null);
 }
-addEventListener("click", (e) => { if (servicesOpen && !e.target.closest(".drop")) openServices(false); });
+addEventListener("click", (e) => { if (servicesOpen && !e.target.closest(".drop.svc")) openServices(false); });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && servicesOpen) openServices(false, true); });
 function readServices(q) {
   let saved = null;
@@ -764,6 +788,9 @@ function readServices(q) {
   paid = (q.get("extra") || keep || "1") !== "0";
   try { keep = localStorage.getItem("recco.channels"); } catch {}
   channelsOn = (q.get("channels") || keep || "1") !== "0";
+  try { keep = localStorage.getItem("recco.included"); } catch {}
+  includedOn = (q.get("included") || keep || "1") !== "0";
+  if (!costKinds().some((k) => k[2])) includedOn = true;      // a kind this catalog does not have cannot be the only one on
 }
 
 /* filters: the same ones on both pages */
@@ -807,6 +834,7 @@ function writeFilters() {
   const q = new URLSearchParams();
   for (const k of Object.keys(DEFAULTS)) if (filt[k] !== DEFAULTS[k]) q.set(k, filt[k]);
   if (serviceCodes().length > 1) q.set("on", serviceCodes().filter((c) => on.has(c)).join(","));
+  if (!includedOn) q.set("included", "0");
   if (!paid) q.set("extra", "0");
   if (!channelsOn) q.set("channels", "0");
   if (histUnit === "week") q.set("by", "week");
@@ -849,7 +877,7 @@ function eraLabel() {
 function openEras(open, refocus) {
   if (eraOpen === open) return;
   eraOpen = open;
-  if (open) servicesOpen = false;
+  if (open) servicesOpen = costOpen = false;
   drawBar();
   if (refocus) bar.querySelector(".drop.era > .pill").focus();
 }
@@ -895,6 +923,7 @@ function drawBar() {
     tab("heap", "#heap", "Heap"),
     h("div", { class: "filters" }, shelves ? [
     serviceCodes().length > 1 ? servicesMenu() : null,
+    costKinds().length > 1 ? costMenu() : null,
     h("div", { class: "seg", role: "group", "aria-label": "Films or TV" },
       [["", "All"], ["movie", "Films"], ["tv", "TV"]].map(([v, label]) =>
         h("button", { type: "button", class: filt.type === v ? "on" : "", "aria-pressed": String(filt.type === v),
